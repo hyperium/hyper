@@ -41,6 +41,13 @@ pub(crate) trait Http1Transaction {
         false
     }
 
+    fn should_cancel_upgrade(
+        _head: &MessageHead<Self::Outgoing>,
+        _req_method: Option<&Method>,
+    ) -> bool {
+        false
+    }
+
     fn is_client() -> bool {
         !Self::is_server()
     }

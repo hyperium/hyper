@@ -513,6 +513,14 @@ impl Http1Transaction for Server {
         head.subject == StatusCode::SWITCHING_PROTOCOLS
     }
 
+    fn should_cancel_upgrade(
+        head: &MessageHead<Self::Outgoing>,
+        req_method: Option<&Method>,
+    ) -> bool {
+        head.subject != StatusCode::SWITCHING_PROTOCOLS
+            && !(req_method == Some(&Method::CONNECT) && head.subject.is_success())
+    }
+
     fn is_server() -> bool {
         true
     }
