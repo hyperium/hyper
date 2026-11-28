@@ -628,8 +628,16 @@ where
                 // record that we got the response headers
                 ping.record_non_data();
 
-                let content_length = if *this.is_head {
-                    // HEAD Content-Length describes the corresponding GET response body.
+                let content_length = if *this.is_head
+                    || matches!(
+                        res.status(),
+                        StatusCode::NO_CONTENT
+                            | StatusCode::RESET_CONTENT
+                            | StatusCode::NOT_MODIFIED
+                    ) {
+                    // HEAD, 204, 205 and 304 responses cannot have a body
+                    // (RFC 9110), so a Content-Length header describes no
+                    // bytes that will arrive on this stream.
                     Some(0)
                 } else {
                     headers::content_length_parse_all(res.headers())
