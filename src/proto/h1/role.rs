@@ -1292,7 +1292,7 @@ impl Client {
         method: &mut Option<Method>,
     ) -> Result<Option<(DecodedLength, bool)>, Parse> {
         // According to https://tools.ietf.org/html/rfc7230#section-3.3.3
-        // 1. HEAD responses, and Status 1xx, 204, and 304 cannot have a body.
+        // 1. HEAD responses, and Status 1xx, 204, 205, and 304 cannot have a body.
         // 2. Status 2xx to a CONNECT cannot have a body.
         // 3. Transfer-Encoding: chunked has a chunked body.
         // 4. If multiple differing Content-Length headers or invalid, close connection.
@@ -1308,7 +1308,7 @@ impl Client {
                 trace!("ignoring informational response: {}", inc.subject.as_u16());
                 return Ok(None);
             }
-            204 | 304 => return Ok(Some((DecodedLength::ZERO, false))),
+            204 | 205 | 304 => return Ok(Some((DecodedLength::ZERO, false))),
             _ => (),
         }
         match *method {

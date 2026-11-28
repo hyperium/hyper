@@ -1694,6 +1694,50 @@ mod conn {
     }
 
     #[tokio::test]
+    async fn get_205_response_has_no_body() {
+        // Regression test: a 205 (Reset Content) response must not contain a
+        // body (RFC 9110 Section 15.3.6), so the client must treat it as
+        // zero-length even when it carries a Content-Length header, instead
+        // of waiting for body bytes that a compliant server never sends.
+        let (listener, addr) = setup_tk_test_server().await;
+
+        let server = async move {
+            let mut sock = listener.accept().await.unwrap().0;
+            let mut buf = [0; 4096];
+            let n = sock.read(&mut buf).await.expect("read 1");
+            assert!(s(&buf[..n]).starts_with("GET /a HTTP/1.1\r\n"));
+
+            sock.write_all(b"HTTP/1.1 205 Reset Content\r\nContent-Length: 5\r\n\r\n")
+                .await
+                .unwrap();
+        };
+
+        let client = async move {
+            let tcp = tcp_connect(&addr).await.expect("connect");
+            let (mut client, conn) = conn::http1::handshake(tcp).await.expect("handshake");
+
+            tokio::task::spawn(async move {
+                conn.await.expect("http conn");
+            });
+
+            let req = Request::builder()
+                .uri("/a")
+                .body(Empty::<Bytes>::new())
+                .unwrap();
+            let mut res = client.send_request(req).await.expect("send_request");
+            assert_eq!(res.status(), hyper::StatusCode::RESET_CONTENT);
+            assert_eq!(res.body().size_hint().exact(), Some(0));
+            let body = tokio::time::timeout(Duration::from_secs(2), res.body_mut().collect())
+                .await
+                .expect("205 response body must complete without waiting for body bytes")
+                .expect("collect body");
+            assert!(body.to_bytes().is_empty());
+        };
+
+        future::join(server, client).await;
+    }
+
+    #[tokio::test]
     async fn get_custom_reason_phrase() {
         let (listener, addr) = setup_tk_test_server().await;
 
@@ -3022,6 +3066,84 @@ mod conn {
         let trailers = trailers.expect("response has trailers");
         assert_eq!(trailers.len(), 1);
         assert_eq!(trailers.get("grpc").unwrap(), "0");
+    }
+
+    #[tokio::test]
+    async fn http2_bodyless_response_size_hint() {
+        // 204, 205 and 304 responses cannot contain a body (RFC 9110), so
+        // the client must report a zero body size even when the response
+        // carries a Content-Length header, mirroring the HEAD handling in
+        // http2_head_response_size_hint.
+        //
+        // Note: 205 is covered on the HTTP/1 side (get_205_response_has_no_body).
+        // Over HTTP/2 it cannot be exercised end to end: the h2 transport
+        // crate itself resets a 205 response that ends the stream while a
+        // non-zero Content-Length is outstanding (its exemption list covers
+        // only 204 and 304), so such a response never reaches hyper's
+        // client mapping. RESET_CONTENT is still included in the fix for
+        // any path where the response does arrive.
+        tokio::time::timeout(Duration::from_secs(5), async {
+            for status in [StatusCode::NO_CONTENT, StatusCode::NOT_MODIFIED] {
+                let (client_io, server_io) = tokio::io::duplex(4096);
+                let (finish_tx, finish_rx) = oneshot::channel();
+                let server = tokio::spawn(async move {
+                    let mut h2 = h2::server::handshake(server_io).await.unwrap();
+                    let (req, mut respond) = h2.accept().await.unwrap().unwrap();
+                    assert_eq!(req.method(), Method::GET);
+                    drop(req);
+
+                    let response = Response::builder()
+                        .status(status)
+                        .header("content-length", "5")
+                        .body(())
+                        .unwrap();
+                    let mut stream = respond.send_response(response, true).unwrap();
+                    let finish = async move {
+                        finish_rx.await.unwrap();
+                        let _ = &mut stream;
+                    };
+                    let ((), result) = future::join(finish, poll_fn(|cx| h2.poll_closed(cx))).await;
+                    result.unwrap();
+                });
+
+                let (mut client, connection) = conn::http2::Builder::new(TokioExecutor)
+                    .handshake(TokioIo::new(client_io))
+                    .await
+                    .unwrap();
+                let connection = tokio::spawn(connection);
+                let request = Request::builder()
+                    .method(Method::GET)
+                    .uri("https://localhost/")
+                    .body(Empty::<Bytes>::new())
+                    .unwrap();
+                let response = client.send_request(request).await.unwrap();
+                assert_eq!(response.status(), status);
+                assert_eq!(
+                    response
+                        .headers()
+                        .get("content-length")
+                        .map(|v| v.to_str().unwrap()),
+                    Some("5"),
+                );
+                let mut body = response.into_body();
+                assert_eq!(body.size_hint().exact(), Some(0));
+                assert!(body.is_end_stream());
+
+                finish_tx.send(()).unwrap();
+                let collected = (&mut body).collect().await.unwrap();
+                assert!(collected.trailers().is_none());
+                assert!(collected.to_bytes().is_empty());
+                assert_eq!(body.size_hint().exact(), Some(0));
+                assert!(body.is_end_stream());
+                drop(body);
+
+                drop(client);
+                connection.await.unwrap().unwrap();
+                server.await.unwrap();
+            }
+        })
+        .await
+        .expect("response bodies should complete");
     }
 
     #[tokio::test]
