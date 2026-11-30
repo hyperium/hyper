@@ -10,6 +10,16 @@
 //! client or [`hyper-util`'s client](https://docs.rs/hyper-util/latest/hyper_util/client/index.html)
 //! if you want to keep it more low level / basic.
 //!
+//! ## Destination `Uri` seen by connectors
+//!
+//! When a connector (a `Service` whose response implements
+//! [`Read`](tokio::io::AsyncRead), [`Write`](tokio::io::AsyncWrite) and
+//! `Connection`) is invoked, the [`Uri`](http::Uri) it receives is **not** the
+//! full request URI. The `path` and `query` components are stripped before the
+//! connector is called, leaving only the scheme and authority. This is because
+//! connection pooling keys connections on the scheme and authority alone, so the
+//! path and query are irrelevant to establishing (and reusing) a connection.
+//!
 //! ## Example
 //!
 //! See the [client guide](https://hyper.rs/guides/1/client/basic/).
