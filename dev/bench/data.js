@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796058276904,
+  "lastUpdate": 1796068585637,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -14909,6 +14909,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 42426,
             "range": "± 8599.54",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "shiran.s.yu@gmail.com",
+            "name": "Shiran",
+            "username": "shiran-yu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cb3981c0b8a5af0552f4da02ffc76e04a9b69646",
+          "message": "docs(lib): update obsolete RFC references to RFC 9110, 9112 and 9113 (#4290)\n\nRFC 7230, 7231 and 2616 were obsoleted by RFC 9110 and RFC 9112 (2022),\nand RFC 7540 by RFC 9113. The cited sections keep their headings:\nRFC 7230 3.3.3 is RFC 9112 6.3 (Message Body Length), RFC 2616 14.20 is\nRFC 9110 10.1.1 (Expect), RFC 7540 5.1.2 is RFC 9113 5.1.2.",
+          "timestamp": "2026-11-30T14:55:35-05:00",
+          "tree_id": "a3eeb0eaf8f6bb097e3519397a3fead1e40c2669",
+          "url": "https://github.com/hyperium/hyper/commit/cb3981c0b8a5af0552f4da02ffc76e04a9b69646"
+        },
+        "date": 1796068581984,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 31424,
+            "range": "± 4436.48",
             "unit": "ns/iter"
           }
         ]
