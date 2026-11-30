@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795469043791,
+  "lastUpdate": 1796058221309,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -14879,6 +14879,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 37461,
             "range": "± 9537.67",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "sean@seanmonstar.com",
+            "name": "Sean McArthur",
+            "username": "seanmonstar"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e70e536e58d392dc920d20e54af4f6a54ccc668d",
+          "message": "fix(http1): always cancel OnUpgrade when response rejects (#4292)",
+          "timestamp": "2026-11-30T12:02:48-05:00",
+          "tree_id": "50bea7d29532d567de95feae69b8bfdfa5d5f0ab",
+          "url": "https://github.com/hyperium/hyper/commit/e70e536e58d392dc920d20e54af4f6a54ccc668d"
+        },
+        "date": 1796058218072,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 42426,
+            "range": "± 8599.54",
             "unit": "ns/iter"
           }
         ]
