@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796068681172,
+  "lastUpdate": 1796069659004,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -14939,6 +14939,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 31424,
             "range": "± 4436.48",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "16024985+trivikr@users.noreply.github.com",
+            "name": "Trivikram Kamat",
+            "username": "trivikr"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aae34e972239d1c960a1f746bdca5eaf1bb5f0ec",
+          "message": "style(lib): enforce clippy::needless_pass_by_value (#4257)\n\nsee https://github.com/hyperium/hyper/issues/4071",
+          "timestamp": "2026-11-30T15:13:20-05:00",
+          "tree_id": "681eeddd30df0c0c0e1b0eabc281c35a416e9dc2",
+          "url": "https://github.com/hyperium/hyper/commit/aae34e972239d1c960a1f746bdca5eaf1bb5f0ec"
+        },
+        "date": 1796069655406,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 45734,
+            "range": "± 8329.05",
             "unit": "ns/iter"
           }
         ]
