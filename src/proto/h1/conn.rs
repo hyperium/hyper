@@ -258,7 +258,6 @@ where
         #[cfg(feature = "server")]
         {
             self.state.h1_read_head_timeout_phase = None;
-            self.state.h1_timeout_fut = None;
         }
 
         // Note: don't deconstruct `msg` into local variables, it appears
@@ -325,19 +324,23 @@ where
             ReadHeadTimeoutPhase::Header
         };
 
+        let timeout = match phase {
+            ReadHeadTimeoutPhase::Idle => self.state.h1_idle_timeout,
+            ReadHeadTimeoutPhase::Header => self.state.h1_header_read_timeout,
+        };
+        let timeout = match timeout {
+            Some(timeout) => timeout,
+            None => return Poll::Pending,
+        };
+
         if self.state.h1_read_head_timeout_phase != Some(phase) {
             self.state.h1_read_head_timeout_phase = Some(phase);
-            let timeout = match phase {
-                ReadHeadTimeoutPhase::Idle => self.state.h1_idle_timeout,
-                ReadHeadTimeoutPhase::Header => self.state.h1_header_read_timeout,
-            };
             trace!("setting h1 {:?} timeout timer: {:?}", phase, timeout);
             let timer = &self.state.timer;
-            let fut = &mut self.state.h1_timeout_fut;
-            match (timeout, fut.as_mut()) {
-                (Some(t), Some(f)) => timer.reset(f, timer.now() + t),
-                (Some(t), None) => *fut = Some(timer.sleep_until(timer.now() + t)),
-                (None, _) => *fut = None,
+            let deadline = timer.now() + timeout;
+            match &mut self.state.h1_timeout_fut {
+                Some(fut) => timer.reset(fut, deadline),
+                fut @ None => *fut = Some(timer.sleep_until(deadline)),
             }
         }
 
