@@ -274,7 +274,70 @@ documentation about the rules of this interface.
 
 ## User Experience
 
+Generally, most end users of hyper will not need to implement this method
+directly. Code within hyper will be updated to account for this trait method,
+and library maintainers responsible for body middleware
+(e.g. `http-body-util`) will need to update combinators to delegate to their
+inner bodies.
+
+Existing code should not typically need to be reworked
+significantly. To repeat the `Combinator<B>` example from before, the
+
+```diff
+ struct Combinator<B> {
+     inner: B,
+ }
+
+ impl<B: Body> Body for Combinator<B>
+ {
+     type Data = B::Data;
+     type Error = B::Error;
+     fn poll_frame(
+         self: Pin<&mut Self>,
+         cx: &mut Context<'_>,
+     ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
+         let this = self.project();
+         tracing::info!("poll_frame was called");
+         this.inner.poll_frame(cx)
+     }
++
++    fn poll_progress(
++        self: Pin<&mut Self>,
++        cx: &mut Context<'_>
++    ) -> Poll<Result<std::convert::Infallible, Self::Error>> {
++        Poll::Pending
++    }
+ }
+```
+
+Note that `Body::poll_progress()` _extends_ the contract of a body, rather
+than changing it. In other words, this permits the authorship of _new_
+middleware layers that e.g. enforce timeouts where doing so was not
+previously possible. The semantics of existing middleware is not expected to
+be significantly impacted by this.
+
 ## Implementation
+
+As outlined above, this is not a particularly _large_ introduction. Adding
+this method to `http_body` itself is on the order of 6 lines of new code,
+not counting the task of documenting `Body::poll_progress()`, using verbiage
+from this proposal.
+
+Once this is available, hyper should be updated to make use of this new
+interface. This has been prototyped already, in hyperium/hyper#3169, but should
+be updated to be based on the current state of the `master` branch with merge
+conflicts addressed.
+
+On the HTTP/1 side, `Dispatcher<D, Bs, I, T>::poll_write()` should be changed
+to check for an early error from `poll_progress()`, in the cases where
+buffering a body is not possible. On the HTTP/2 side, `<PipeToSendStream<S> as
+Future>::poll()` should be changed to check for errors from `poll_progress()`
+when `SendStream<_>::poll_capacity()` returns `Poll::pending`.
+
+We may also wish to introduce new body middleware layers to `http-body-util`
+to provide off-the-shelf implementations of common patterns enabled by this
+method. As a start, a `TimeoutBody<B>` middleware with a configurable idle
+timeout between frames would be immediately useful.
 
 ## Testing Plan
 
@@ -282,8 +345,27 @@ documentation about the rules of this interface.
 
 ## Security Considerations
 
-(What security risks might exist for the recommendation? Can we reduce them?
-What should users consider when using it?)
+The introduction of `Body::poll_progress()` generally improves hyper's security
+posture. This new method provides a mechanism that allows servers to
+proactively defend against situations in which, for example, a slow-reading
+client causes a stream to become stalled. Above, we note that `poll_progress()`
+will be a provided method with a default implementation that always returns
+`Poll::Pending`. This default implementation mirrors the existing behavior,
+because no errors can be eagerly reported between calls to `poll_frame()`
+today. Introducing this will not degrade the security of any existing code.
+
+Introducing `Body::poll_progress()` should not introduce any opportunity for
+existing code to truncate or otherwise corrupt body streams. Existing callers
+can continue to strictly invoke `poll_frame()` to ready a body, without
+experiencing any changes in behavior. Users that wish to _opt-in_ to use this
+method should also not experience any correctness or security issues, so long
+as they follow the rules outlined in the section above.
+
+Combinators that forget to override `Body::poll_progress()` should not cause
+any corruption of body data. If a combinator does not delegate down to an
+inner implementation of this method, while no errors will be propagated,
+there will not be any misuse of the method: calling this method is strictly
+optional!
 
 ## Alternatives
 
