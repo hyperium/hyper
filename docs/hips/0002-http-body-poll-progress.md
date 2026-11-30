@@ -18,12 +18,14 @@ proposal.)
 
 `http_body::Body` is a trait representing the streaming body of a request or
 response. This trait is used throughout not only `hyper`, but also much of the
-Rust ecosystem as the foundational interface representing the stream of data
-in a message payload.
+Rust ecosystem as the foundational interface representing the stream of data in
+a message payload. This trait is designed for use in asynchronous applications
+running inside of runtimes like `tokio`, a common pattern within the Rust
+ecosystem for performantly dealing with asynchronous I/O.
 
-This trait is designed for use in asynchronous applications running inside of
-runtimes like `tokio`, a common pattern within the Rust ecosystem for
-performantly dealing with asynchronous I/O.
+To help explain the motivation for this new method, we will walk through some
+conceptual properties of bodies. Skip ahead to "On Polling", below, for a
+concise description of the issue.
 
 ### Bodies are streams
 
