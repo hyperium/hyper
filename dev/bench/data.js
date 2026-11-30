@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796068585637,
+  "lastUpdate": 1796068681172,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -74503,6 +74503,114 @@ window.BENCHMARK_DATA = {
             "name": "http2_parallel_x10_res_1mb",
             "value": 3579785,
             "range": "± 78701.04",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "shiran.s.yu@gmail.com",
+            "name": "Shiran",
+            "username": "shiran-yu"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cb3981c0b8a5af0552f4da02ffc76e04a9b69646",
+          "message": "docs(lib): update obsolete RFC references to RFC 9110, 9112 and 9113 (#4290)\n\nRFC 7230, 7231 and 2616 were obsoleted by RFC 9110 and RFC 9112 (2022),\nand RFC 7540 by RFC 9113. The cited sections keep their headings:\nRFC 7230 3.3.3 is RFC 9112 6.3 (Message Body Length), RFC 2616 14.20 is\nRFC 9110 10.1.1 (Expect), RFC 7540 5.1.2 is RFC 9113 5.1.2.",
+          "timestamp": "2026-11-30T14:55:35-05:00",
+          "tree_id": "a3eeb0eaf8f6bb097e3519397a3fead1e40c2669",
+          "url": "https://github.com/hyperium/hyper/commit/cb3981c0b8a5af0552f4da02ffc76e04a9b69646"
+        },
+        "date": 1796068677614,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "http1_consecutive_x1_both_100kb",
+            "value": 62563,
+            "range": "± 596.29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_both_10mb",
+            "value": 4444324,
+            "range": "± 207685.61",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_empty",
+            "value": 23000,
+            "range": "± 272.59",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_req_10b",
+            "value": 23734,
+            "range": "± 370.46",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_empty",
+            "value": 28517,
+            "range": "± 333.73",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_100kb",
+            "value": 91017,
+            "range": "± 1575.57",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_10b",
+            "value": 41000970,
+            "range": "± 21655.85",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_empty",
+            "value": 75572,
+            "range": "± 3056.85",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks",
+            "value": 32579314,
+            "range": "± 8351218.12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_adaptive_window",
+            "value": 8232856,
+            "range": "± 4912418.20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_max_window",
+            "value": 7955292,
+            "range": "± 127896.77",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10mb",
+            "value": 96820136,
+            "range": "± 41665601.96",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_10mb",
+            "value": 57428907,
+            "range": "± 1374318.80",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_1mb",
+            "value": 5867811,
+            "range": "± 469763.92",
             "unit": "ns/iter"
           }
         ]
