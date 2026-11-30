@@ -631,6 +631,12 @@ where
             }
         }
 
+        if self.state.upgrade.is_some()
+            && T::should_cancel_upgrade(&head, self.state.method.as_ref())
+        {
+            self.state.upgrade = None;
+        }
+
         self.enforce_version(&mut head);
 
         let buf = self.io.headers_buf();

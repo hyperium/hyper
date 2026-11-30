@@ -1925,6 +1925,51 @@ async fn upgrades_ignored() {
 }
 
 #[tokio::test]
+async fn rejected_upgrades_are_canceled() {
+    for (request, status, status_line) in [
+        (
+            "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: upgrade\r\nUpgrade: foobar\r\n\r\n",
+            StatusCode::UNAUTHORIZED,
+            "HTTP/1.1 401 Unauthorized\r\n",
+        ),
+        (
+            "CONNECT localhost:80 HTTP/1.1\r\nHost: localhost:80\r\n\r\n",
+            StatusCode::PROXY_AUTHENTICATION_REQUIRED,
+            "HTTP/1.1 407 Proxy Authentication Required\r\n",
+        ),
+    ] {
+        let (mut client, server) = tokio::io::duplex(1024);
+        let (upgrade_tx, mut upgrade_rx) = tokio::sync::mpsc::unbounded_channel();
+        let service = service_fn(move |mut req: Request<IncomingBody>| {
+            upgrade_tx.send(hyper::upgrade::on(&mut req)).unwrap();
+            let mut response = Response::new(Empty::<Bytes>::new());
+            *response.status_mut() = status;
+            future::ok::<_, hyper::Error>(response)
+        });
+        let connection = tokio::spawn(
+            http1::Builder::new()
+                .serve_connection(TokioIo::new(server), service)
+                .with_upgrades(),
+        );
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            client.write_all(request.as_bytes()).await.unwrap();
+            let mut response = vec![0; status_line.len()];
+            client.read_exact(&mut response).await.unwrap();
+            assert_eq!(response, status_line.as_bytes());
+
+            let upgrade = upgrade_rx.recv().await.unwrap();
+            assert!(upgrade.await.unwrap_err().is_canceled());
+        })
+        .await
+        .expect("upgrade should be canceled while the client is still connected");
+
+        drop(client);
+        connection.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
 async fn http_connect_new() {
     let (listener, addr) = setup_tcp_listener();
     let (read_200_tx, read_200_rx) = oneshot::channel();
