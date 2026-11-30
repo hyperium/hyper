@@ -242,38 +242,6 @@ and one that can be reevaluated later if needed.
 
 ## Unresolved Questions
 
-### Name Concerns
-
-A variety of names for this method have been suggested over the last few years.
-While I am not personally very subjectively drawn to any of these suggestions,
-I want to catalogue them here (in roughly chronological order), for posterity:
-
-- `poll_abort`
-- `poll_healthy`
-- `is_healthy`
-- `poll_closed`
-- `is_closed`
-- `poll_canceled`
-- `poll_frame_error`
-- `poll_failure`
-
-Above, we outlined some of the practical differences between `AsyncIterator`
-and `Body`. Because these two interfaces both abstract over "streams",
-adhering to a common convention of methods named `poll_progress` seems like a
-strong point in favor of calling this method `poll_progress`.
-
-There is fairly established consensus at this point that this mechanism should
-have a `Pin<&mut Self>` receiver and accept a mutable reference to the current
-`Context`, so that timers can be polled, and to facilitate other background
-progress that might otherwise occur in `poll_frame`. With this in mind,
-alternate names like `is_healthy` or `is_closed` would not follow the typical
-API conventions of `is_*` methods having `&self` receivers and returning a
-boolean.
-
-Suggestions like `poll_frame_error` or `poll_failure` stemmed from questions
-about error semantics, and I believe this can be addressed by providing clear
-documentation about the rules of this interface.
-
 ## User Experience
 
 Generally, most end users of hyper will not need to implement this method
@@ -432,6 +400,38 @@ pub type Infallible = !;
 Using `Infallible` means that we can ship something now, without waiting an
 interminable amount of time for our MSRV to facilitate using `!`, in a manner
 that will be equivalent in the future.
+
+### Other Names
+
+A variety of names for this method have been suggested over the last few years.
+While I am not personally very subjectively drawn to any of these suggestions,
+I want to catalogue them here (in roughly chronological order), for posterity:
+
+- `poll_abort`
+- `poll_healthy`
+- `is_healthy`
+- `poll_closed`
+- `is_closed`
+- `poll_canceled`
+- `poll_frame_error`
+- `poll_failure`
+
+Above, we outlined some of the practical differences between `AsyncIterator`
+and `Body`. Because these two interfaces both abstract over "streams",
+adhering to a common convention of methods named `poll_progress` seems like a
+strong point in favor of calling this method `poll_progress`.
+
+There is fairly established consensus at this point that this mechanism should
+have a `Pin<&mut Self>` receiver and accept a mutable reference to the current
+`Context`, so that timers can be polled, and to facilitate other background
+progress that might otherwise occur in `poll_frame`. With this in mind,
+alternate names like `is_healthy` or `is_closed` would not follow the typical
+API conventions of `is_*` methods having `&self` receivers and returning a
+boolean.
+
+Suggestions like `poll_frame_error` or `poll_failure` stemmed from questions
+about error semantics, and I believe this can be addressed by providing clear
+documentation about the rules of this interface.
 
 ## References
 
