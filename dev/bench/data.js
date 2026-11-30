@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796069659004,
+  "lastUpdate": 1796069714937,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -74641,6 +74641,114 @@ window.BENCHMARK_DATA = {
             "name": "http2_parallel_x10_res_1mb",
             "value": 5867811,
             "range": "± 469763.92",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "16024985+trivikr@users.noreply.github.com",
+            "name": "Trivikram Kamat",
+            "username": "trivikr"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aae34e972239d1c960a1f746bdca5eaf1bb5f0ec",
+          "message": "style(lib): enforce clippy::needless_pass_by_value (#4257)\n\nsee https://github.com/hyperium/hyper/issues/4071",
+          "timestamp": "2026-11-30T15:13:20-05:00",
+          "tree_id": "681eeddd30df0c0c0e1b0eabc281c35a416e9dc2",
+          "url": "https://github.com/hyperium/hyper/commit/aae34e972239d1c960a1f746bdca5eaf1bb5f0ec"
+        },
+        "date": 1796069712177,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "http1_consecutive_x1_both_100kb",
+            "value": 41784,
+            "range": "± 1106.95",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_both_10mb",
+            "value": 3401217,
+            "range": "± 540208.95",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_empty",
+            "value": 15882,
+            "range": "± 431.39",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_req_10b",
+            "value": 16490,
+            "range": "± 390.27",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_empty",
+            "value": 18958,
+            "range": "± 642.57",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_100kb",
+            "value": 57951,
+            "range": "± 1815.85",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_10b",
+            "value": 40999719,
+            "range": "± 215536.83",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_empty",
+            "value": 50089,
+            "range": "± 920.84",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks",
+            "value": 26161519,
+            "range": "± 8595216.72",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_adaptive_window",
+            "value": 27487967,
+            "range": "± 9234918.34",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_max_window",
+            "value": 5106614,
+            "range": "± 203378.45",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10mb",
+            "value": 36044442,
+            "range": "± 1409099.20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_10mb",
+            "value": 35343910,
+            "range": "± 11471138.73",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_1mb",
+            "value": 3621066,
+            "range": "± 139342.98",
             "unit": "ns/iter"
           }
         ]
