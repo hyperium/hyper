@@ -62,9 +62,11 @@ where
                 #[cfg(feature = "server")]
                 h1_header_read_timeout: None,
                 #[cfg(feature = "server")]
-                h1_header_read_timeout_fut: None,
+                h1_timeout_fut: None,
                 #[cfg(feature = "server")]
-                h1_header_read_timeout_running: false,
+                h1_idle_timeout: None,
+                #[cfg(feature = "server")]
+                h1_read_head_timeout_phase: None,
                 #[cfg(feature = "server")]
                 date_header: true,
                 #[cfg(feature = "server")]
@@ -152,6 +154,11 @@ where
     }
 
     #[cfg(feature = "server")]
+    pub(crate) fn set_http1_idle_timeout(&mut self, val: Duration) {
+        self.state.h1_idle_timeout = Some(val);
+    }
+
+    #[cfg(feature = "server")]
     pub(crate) fn set_allow_half_close(&mut self) {
         self.state.allow_half_close = true;
     }
@@ -220,25 +227,6 @@ where
         debug_assert!(self.can_read_head());
         trace!("Conn::read_head");
 
-        #[cfg(feature = "server")]
-        if !self.state.h1_header_read_timeout_running {
-            if let Some(h1_header_read_timeout) = self.state.h1_header_read_timeout {
-                let deadline = self.state.timer.now() + h1_header_read_timeout;
-                self.state.h1_header_read_timeout_running = true;
-                match &mut self.state.h1_header_read_timeout_fut {
-                    Some(h1_header_read_timeout_fut) => {
-                        trace!("resetting h1 header read timeout timer");
-                        self.state.timer.reset(h1_header_read_timeout_fut, deadline);
-                    }
-                    None => {
-                        trace!("setting h1 header read timeout timer");
-                        self.state.h1_header_read_timeout_fut =
-                            Some(self.state.timer.sleep_until(deadline));
-                    }
-                }
-            }
-        }
-
         let msg = match self.io.parse::<T>(
             cx,
             &mut ParseContext {
@@ -259,17 +247,8 @@ where
             Poll::Ready(Err(e)) => return self.on_read_head_error(e),
             Poll::Pending => {
                 #[cfg(feature = "server")]
-                if self.state.h1_header_read_timeout_running {
-                    if let Some(h1_header_read_timeout_fut) =
-                        &mut self.state.h1_header_read_timeout_fut
-                    {
-                        if Pin::new(h1_header_read_timeout_fut).poll(cx).is_ready() {
-                            self.state.h1_header_read_timeout_running = false;
-
-                            warn!("read header from client timeout");
-                            return Poll::Ready(Some(Err(crate::Error::new_header_timeout())));
-                        }
-                    }
+                if let Poll::Ready(err) = self.poll_read_head_timeout(cx) {
+                    return Poll::Ready(Some(Err(err)));
                 }
 
                 return Poll::Pending;
@@ -278,8 +257,8 @@ where
 
         #[cfg(feature = "server")]
         {
-            self.state.h1_header_read_timeout_running = false;
-            self.state.h1_header_read_timeout_fut = None;
+            self.state.h1_read_head_timeout_phase = None;
+            self.state.h1_timeout_fut = None;
         }
 
         // Note: don't deconstruct `msg` into local variables, it appears
@@ -334,6 +313,49 @@ where
         self.state.allow_trailer_fields = headers::te_is_trailers(&msg.head.headers);
 
         Poll::Ready(Some(Ok((msg.head, msg.decode, wants))))
+    }
+
+    /// Polls the header read timeout or, if waiting for another request, the
+    /// idle timeout.
+    #[cfg(feature = "server")]
+    fn poll_read_head_timeout(&mut self, cx: &mut Context<'_>) -> Poll<crate::Error> {
+        let phase = if self.state.is_idle() && self.io.read_buf().len() < IDLE_TIMEOUT_MIN_BYTES {
+            ReadHeadTimeoutPhase::Idle
+        } else {
+            ReadHeadTimeoutPhase::Header
+        };
+
+        if self.state.h1_read_head_timeout_phase != Some(phase) {
+            self.state.h1_read_head_timeout_phase = Some(phase);
+            let timeout = match phase {
+                ReadHeadTimeoutPhase::Idle => self.state.h1_idle_timeout,
+                ReadHeadTimeoutPhase::Header => self.state.h1_header_read_timeout,
+            };
+            trace!("setting h1 {:?} timeout timer: {:?}", phase, timeout);
+            let timer = &self.state.timer;
+            let fut = &mut self.state.h1_timeout_fut;
+            match (timeout, fut.as_mut()) {
+                (Some(t), Some(f)) => timer.reset(f, timer.now() + t),
+                (Some(t), None) => *fut = Some(timer.sleep_until(timer.now() + t)),
+                (None, _) => *fut = None,
+            }
+        }
+
+        if let Some(fut) = &mut self.state.h1_timeout_fut {
+            if Pin::new(fut).poll(cx).is_ready() {
+                return Poll::Ready(match phase {
+                    ReadHeadTimeoutPhase::Idle => {
+                        debug!("idle connection timeout");
+                        crate::Error::new_idle_timeout()
+                    }
+                    ReadHeadTimeoutPhase::Header => {
+                        warn!("read header from client timeout");
+                        crate::Error::new_header_timeout()
+                    }
+                });
+            }
+        }
+        Poll::Pending
     }
 
     fn on_read_head_error<Z>(&mut self, e: crate::Error) -> Poll<Option<crate::Result<Z>>> {
@@ -965,9 +987,12 @@ struct State {
     #[cfg(feature = "server")]
     h1_header_read_timeout: Option<Duration>,
     #[cfg(feature = "server")]
-    h1_header_read_timeout_fut: Option<Pin<Box<dyn Sleep>>>,
+    h1_timeout_fut: Option<Pin<Box<dyn Sleep>>>,
     #[cfg(feature = "server")]
-    h1_header_read_timeout_running: bool,
+    h1_idle_timeout: Option<Duration>,
+    /// Whether `h1_timeout_fut` is a header read timeout or an idle timeout.
+    #[cfg(feature = "server")]
+    h1_read_head_timeout_phase: Option<ReadHeadTimeoutPhase>,
     #[cfg(feature = "server")]
     date_header: bool,
     #[cfg(feature = "server")]
@@ -996,6 +1021,20 @@ struct State {
     /// Flag to track if trailer fields are allowed to be sent.
     allow_trailer_fields: bool,
 }
+
+#[cfg(feature = "server")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReadHeadTimeoutPhase {
+    Idle,
+    Header,
+}
+
+/// After the first request, this many bytes must be received before the idle
+/// timeout ends and the next header read timeout begins. The current value
+/// matches Go's `net/http`, such that a few stray bytes like CRLF don't end the
+/// idle period.
+#[cfg(feature = "server")]
+const IDLE_TIMEOUT_MIN_BYTES: usize = 4;
 
 #[derive(Debug)]
 enum Reading {
@@ -1162,8 +1201,8 @@ impl State {
         }
 
         #[cfg(feature = "server")]
-        if self.h1_header_read_timeout.is_some() {
-            // Next read will start and poll the header read timeout,
+        if self.h1_idle_timeout.is_some() || self.h1_header_read_timeout.is_some() {
+            // Next read will start and poll the idle/header read timeout,
             // so we can close the connection if another header isn't
             // received in a timely manner.
             self.notify_read = true;
