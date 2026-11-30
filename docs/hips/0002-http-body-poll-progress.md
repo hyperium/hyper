@@ -146,38 +146,35 @@ Introduce a new method to `http_body::Body`, with the following signature:
 fn poll_progress(
     self: Pin<&mut Self>,
     cx: &mut Context<'_>
-) -> Poll<Result<(), Self::Error>> {
-    Poll::Ready(Ok(()))
+) -> Poll<Result<std::convert::Infallible, Self::Error>> {
+    Poll::Pending
 }
 ```
 
 When `Body::poll_frame()` returns `Poll::Pending`, consumers may then call
-`poll_progress()`. Body middleware may use this method to indicate to their
-consumers that a stream should be aborted.
+`poll_progress()`. A call to `Body::poll_progress()` may return either
+`Poll::Pending` or `Poll::Ready(Err(_))`. Body middleware may use this method
+to indicate to their consumers that a stream should be aborted.
 
 <!-- markdownlint-disable-next-line heading-increment -->
 #### The Rules of `poll_progress()`
 
 A consumer is not required to call `poll_progress()` after `poll_frame()`
-returns `Poll::Pending`. Even if `poll_progress()` returns `Poll::Pending`, the
-consumer is not required to continue calling `poll_progress()` until it returns
-`Poll::Ready()`.
+returns `Poll::Pending`.
+
+A body _must_ allow calling `poll_progress()` after `poll_frame()` returns
+`Poll::Pending`. A body is not required to support calling `poll_progress()`
+until `poll_frame()` returns `Poll::Pending`.
 
 After `poll_frame()` returns `Poll::Pending`, a consumer may continue to call
-`poll_progress()` repeatedly, i.e. more than once, until it returns
-`Poll::Ready(Ok(()))`. A consumer may continue to call `poll_progress()` even
-after it returns `Poll::Ready(Ok(()))`.
+`poll_progress()` repeatedly.
 
 When `poll_progress()` returns an error `Poll::Ready(Err(_))`, the consumer
 should propagate this error as if it was an error returned by `poll_frame()`,
 and discard the body. Consumers should not call `poll_frame()` after
 `poll_progress()` returns an error.
 
-A body _must_ allow calling `poll_progress()` after `poll_frame()` returns
-`Poll::Pending`. A body is not required to support calling `poll_progress()`
-until `poll_frame()` returns `Poll::Pending`.
-
-A body is not required to support calling `poll_progress()` after
+A consumer should not continue calling `poll_progress()` after
 the body has been polled to completion, i.e. `poll_frame()` has returned
 `Poll::Ready(None)`, or `is_end_stream()` has returned `true`.
 
@@ -223,9 +220,11 @@ impl<B: Body> Body for Combinator<B>
 }
 ```
 
-This code, as written, would not call `<B as Body>::poll_progress()`. If the
-inner `B` is a body whose implementation of `Body` contains meaningful logic
-within its `poll_progress()`, this could be surprising to developers.
+This code, as written, would not call `<B as Body>::poll_progress()` when
+`<Combinator<B> as Body>::poll_progress()` is called, because of the provided
+default implementation that always returns `Poll::Pending`. If the inner `B` is
+a body whose implementation of `Body` contains meaningful logic within its
+`poll_progress()`, this could be surprising to developers.
 
 This is unfortunate, and requires care on the part of library authors and those
 that wish to use `Body::poll_progress()` in their applications. However, this
@@ -241,24 +240,26 @@ and one that can be reevaluated later if needed.
 
 ## Unresolved Questions
 
-### Clarify `Poll::Pending` vs. `Poll::Ready(())`
+### What about `Poll<Result<(), Self::Error>>`?
 
-We want a `poll_*`-shaped interface for this, in part so that we can perform
-tasks such as polling timers that might otherwise be polled in `poll_frame`.
+One alternative signature could involve using the empty unit type `()` in our
+return type, rather than the uninhabited `std::convert::Infallible`.
 
-Above, we noted that when `Future::poll()` returns `Poll::Pending`, the
-context's `Waker` is used to wake the task when the future can make further
-progress.
+This is not ideal, particularly because the intention and semantics of the
+method are both muddied when `Body::poll_progress()` can return either
+`Poll::Pending` or `Poll::Ready(Ok(()))`. For example, it is not immediately
+intuitive whether a caller must _continue_ to call `poll_progress()` until it
+returns `Poll::Ready(Ok(()))`, or whether `poll_progress()` can be called
+again after `Poll::Ready(Ok(()))` is returned once.
 
-This proposal would benefit from clarifying the semantic difference between
-a return value of `Poll::Pending` or `Poll::Ready(())`.
+Modeling this method using `std::convert::Infallible` rules these questions
+out by virtue of `Poll::Ready(Ok(_))` never happening in the first place.
 
 ### What about `Poll<Result<!, Self::Error>>`?
 
-One choice could be to refrain from allowing `Poll::Ready(Ok(()))` at all, by
-making use of the uninhabited "never" type. The `!` type has since been
-stabilized (see rust-lang/rust#155499), and is stable as of Rust 1.100. This
-was suggested
+Another alternative could be to use the _primitive_ "never" type.
+The `!` type has now been stabilized (see rust-lang/rust#155499), and is
+stable as of Rust 1.100. This was suggested
 [multiple](https://github.com/hyperium/http-body/pull/90#issuecomment-2821998494)
 [times](https://github.com/hyperium/http-body/pull/90#discussion_r1428381267)
 during discussion in hyperium/http-body#90, and thus bears some examination.
@@ -272,16 +273,6 @@ fn poll_progress(
 }
 ```
 
-Here, polling a body for further progress can only return `Poll::Pending` or
-`Poll::Ready(Err(E))`. This has some significant upsides. Most importantly,
-this signature more clearly communicates the purpose of this interface, and
-what consumers should expect to gain from calling it: eager propagation of
-errors while `poll_frame()` is currently pending. Relatedly, this also
-sidesteps a category of questions about the distinction between
-`Poll::Ready(Ok(()))` and `Poll::Pending`. With this return type we need not
-worry about whether `poll_progress()` is "fused", i.e. repeatedly callable
-after yielding `Poll::Ready(Ok(()))`, for example.
-
 The primary downside of using `!` for this would be disrupting hyper's minimum
 supported rust version (MSRV). As a refresher, the MSRV policy is outlined
 in `docs/MSRV.md`, and at time of writing is as follows:
@@ -294,19 +285,22 @@ in `docs/MSRV.md`, and at time of writing is as follows:
 >
 > The current MSRV is: **1.63**.
 
-I would posit that this proposal _is_ a "significant new feature", given how
-foundational `Body` is. This is a reasonable candidate to at least consider an
-MSRV bump.
-
 Rust 1.100, which stabilized `!`, was released on November 12th,
 2026. Rust 1.100 version would accordingly become a candidate for potential use
-in hyper on May 12th, 2026. The prototype in hyperium/http-body#90 was first
-opened in March 2023, so this is also a fairly long-standing feature request
-from hyper users. The choice of whether or not we elect to proceed with using
-a return type of `Poll<Result<!, Self::Error>>` or
-`Poll<Result<(), Self::Error>>` should be made on the basis of which type
-provides the best long-term ergnomic benefits, rather than optimizing for MSRV
-stability.
+in hyper on May 12th, 2026 at the soonest. This would be a significant step
+forward for hyper, and could leave some users in some sensitive environments
+stranded without a viable path towards further upgrades.
+
+Using `std::convert::Infallible` lets us sidestep this quandry. In 1.100, this
+type is a type alias to the primitive `!` type:
+
+```rust
+pub type Infallible = !;
+```
+
+Using `Infallible` means that we can ship something now, without waiting an
+interminable amount of time for our MSRV to facilitate using `!`, in a manner
+that will be equivalent in the future.
 
 ### Name Concerns
 
