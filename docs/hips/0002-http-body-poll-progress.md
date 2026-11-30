@@ -11,8 +11,24 @@ trait method.
 
 ## Tenets
 
-(List of tenets, values, guiding principles that are used to evaluate the
-proposal.)
+In addition to Hyper's project-level tenets (see `docs/TENETS.md`), this
+proposal was written with the following tenets in mind:
+
+- Do not break existing code. `Body` is a widely used and long-standing
+  interface that is foundational to many parts of the Rust ecosystem. As a
+  consequence of this fact, we should not make any additions or alterations to
+  this trait that have the potential to break any existing code that polls and
+  consumes a body.
+- Be intuitive. This document proposes additions to the conceptual model of how
+  a `Body` is polled. These additions should be intuitive based upon common
+  existing conventions in the Rust ecosystem. In other words, the intent and
+  purpose of any new `Body` methods should be discernible based upon the
+  methods' names and type signatures.
+- Avoid MSRV changes, if at all possible. Hyper is in use in many environments
+  today, some of which are sensitive and thus subject to conservative postures
+  with regards to dependency and toolchain upgrades. As a result of this broad
+  footprint, we should generally strive to avoid disruptive updates to our
+  minimum supported rust version (MSRV).
 
 ## Motivation
 
