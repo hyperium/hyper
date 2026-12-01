@@ -3025,6 +3025,65 @@ mod conn {
     }
 
     #[tokio::test]
+    async fn h2_response_body_reset_without_end_stream() {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            for content_length in [None, Some("10"), Some("3")] {
+                let (client_io, server_io) = tokio::io::duplex(4096);
+                let (reset_tx, reset_rx) = oneshot::channel();
+                let server = tokio::spawn(async move {
+                    let mut h2 = h2::server::handshake(server_io).await.unwrap();
+                    let (_request, mut respond) = h2.accept().await.unwrap().unwrap();
+                    let mut response = Response::builder();
+                    if let Some(length) = content_length {
+                        response = response.header("content-length", length);
+                    }
+                    let mut stream = respond
+                        .send_response(response.body(()).unwrap(), false)
+                        .unwrap();
+                    stream.send_data(Bytes::from_static(b"abc"), false).unwrap();
+
+                    let reset = async move {
+                        reset_rx.await.unwrap();
+                        stream.send_reset(h2::Reason::NO_ERROR);
+                    };
+                    let ((), result) = future::join(reset, poll_fn(|cx| h2.poll_closed(cx))).await;
+                    result.unwrap();
+                });
+                let (mut client, connection) = conn::http2::Builder::new(TokioExecutor)
+                    .handshake(TokioIo::new(client_io))
+                    .await
+                    .unwrap();
+                let connection = tokio::spawn(connection);
+                let request = Request::get("https://localhost/")
+                    .body(Empty::<Bytes>::new())
+                    .unwrap();
+                let mut body = client.send_request(request).await.unwrap().into_body();
+                // Read the DATA before sending the reset so it reaches the body.
+                assert_eq!(
+                    body.frame().await.unwrap().unwrap().into_data().unwrap(),
+                    "abc"
+                );
+                reset_tx.send(()).unwrap();
+
+                let err = match body.collect().await {
+                    Err(err) => err,
+                    Ok(_) => panic!("reset ended the response body cleanly with Content-Length {content_length:?}"),
+                };
+                let source = err.source().unwrap();
+                assert_eq!(
+                    source.downcast_ref::<h2::Error>().unwrap().reason(),
+                    Some(h2::Reason::NO_ERROR)
+                );
+                drop(client);
+                connection.await.unwrap().unwrap();
+                server.await.unwrap();
+            }
+        })
+        .await
+        .expect("response body reset test timed out");
+    }
+
+    #[tokio::test]
     async fn http2_head_response_size_hint() {
         tokio::time::timeout(Duration::from_secs(5), async {
             for (method, end_stream, trailers, content_length) in [
