@@ -2629,6 +2629,59 @@ async fn h2_connect_shutdown_while_send_backpressured() {
 }
 
 #[tokio::test]
+async fn h2_server_rst_stream_no_error_mid_body() {
+    for with_content_length in [true, false] {
+        let (listener, addr) = setup_tcp_listener();
+        let conn = connect_async(addr).await;
+
+        let (h2, connection) = h2::client::handshake(conn).await.unwrap();
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        let mut h2 = h2.ready().await.unwrap();
+
+        let (body_res_tx, body_res_rx) = oneshot::channel::<Result<Bytes, hyper::Error>>();
+        let body_res_tx = Arc::new(Mutex::new(Some(body_res_tx)));
+
+        let client_handle = tokio::spawn(async move {
+            let mut req_builder = Request::post("http://localhost/");
+            if with_content_length {
+                req_builder = req_builder.header("content-length", "10");
+            }
+            let request = req_builder.body(()).unwrap();
+            let (_response, mut send_stream) = h2.send_request(request, false).unwrap();
+            send_stream.send_data(Bytes::from_static(b"abc"), false).unwrap();
+            send_stream.send_reset(h2::Reason::NO_ERROR);
+            drop(send_stream);
+
+            let res = body_res_rx.await.unwrap();
+            assert!(
+                res.is_err(),
+                "server should receive error on client RST_STREAM(NO_ERROR) mid-body (content_length={with_content_length}), got {res:?}"
+            );
+        });
+
+        let svc = service_fn(move |req: Request<IncomingBody>| {
+            let body_res_tx = body_res_tx.clone();
+            async move {
+                let collected = req.into_body().collect().await.map(|c| c.to_bytes());
+                if let Some(tx) = body_res_tx.lock().unwrap().take() {
+                    let _ = tx.send(collected);
+                }
+                Ok::<_, hyper::Error>(Response::new(Empty::<Bytes>::new()))
+            }
+        });
+
+        let socket = TokioIo::new(listener.accept().await.unwrap().0);
+        let _ = hyper::server::conn::http2::Builder::new(TokioExecutor)
+            .serve_connection(socket, svc)
+            .await;
+
+        client_handle.await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn h2_connect_reset_during_backpressure() {
     let (listener, addr) = setup_tcp_listener();
     let conn = connect_async(addr).await;

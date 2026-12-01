@@ -51,6 +51,7 @@ enum Kind {
     H2 {
         content_length: DecodedLength,
         data_done: bool,
+        is_client: bool,
         ping: ping::Recorder,
         recv: h2::RecvStream,
     },
@@ -112,6 +113,7 @@ impl Incoming {
         recv: h2::RecvStream,
         mut content_length: DecodedLength,
         ping: ping::Recorder,
+        is_client: bool,
     ) -> Self {
         // If the stream is already EOS, then the "unknown length" is clearly
         // actually ZERO.
@@ -121,6 +123,7 @@ impl Incoming {
 
         Incoming::new(Kind::H2 {
             data_done: false,
+            is_client,
             ping,
             content_length,
             recv,
@@ -178,6 +181,7 @@ impl Body for Incoming {
             #[cfg(all(feature = "http2", any(feature = "client", feature = "server")))]
             Kind::H2 {
                 data_done,
+                is_client,
                 ping,
                 recv: h2,
                 content_length: len,
@@ -191,10 +195,13 @@ impl Body for Incoming {
                             return Poll::Ready(Some(Ok(Frame::data(bytes))));
                         }
                         Some(Err(e)) => {
-                            if let Some(h2::Reason::NO_ERROR) = e.reason() {
-                                // As mentioned in RFC 7540 Section 8.1, a RST_STREAM with NO_ERROR
-                                // indicates an early response, and should cause the body reading
-                                // to stop, but not fail it:
+                            if *is_client && e.reason() == Some(h2::Reason::NO_ERROR) {
+                                // As mentioned in RFC 9113 Section 8.1, a server sending
+                                // RST_STREAM with NO_ERROR indicates an early response, and
+                                // should cause the client's response body reading to stop
+                                // without failing. On the server side, a client resetting its
+                                // own request with NO_ERROR before END_STREAM is an incomplete
+                                // body and must surface as an error.
                                 return Poll::Ready(None);
                             } else {
                                 return Poll::Ready(Some(Err(crate::Error::new_body(e))));
@@ -214,10 +221,8 @@ impl Body for Incoming {
                         Poll::Ready(Ok(t.map(Frame::trailers)).transpose())
                     }
                     Err(e) => {
-                        if let Some(h2::Reason::NO_ERROR) = e.reason() {
-                            // Same as above, a RST_STREAM with NO_ERROR indicates an early
-                            // response, and should cause reading the trailers to stop, but
-                            // not fail it:
+                        if *is_client && e.reason() == Some(h2::Reason::NO_ERROR) {
+                            // Same as above: only suppress NO_ERROR on the client side.
                             Poll::Ready(None)
                         } else {
                             Poll::Ready(Some(Err(crate::Error::new_h2(e))))
@@ -244,6 +249,7 @@ impl Body for Incoming {
                 recv: h2,
                 content_length: _,
                 data_done: _,
+                is_client: _,
                 ping: _,
             } => h2.is_end_stream(),
             #[cfg(feature = "ffi")]
@@ -275,6 +281,7 @@ impl Body for Incoming {
             Kind::H2 {
                 content_length,
                 data_done: _,
+                is_client: _,
                 ping: _,
                 recv: _,
             } => opt_len(content_length),
