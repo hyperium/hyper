@@ -72,6 +72,9 @@
 //! - `http2`: Enables HTTP/2 support.
 //! - `client`: Enables the HTTP `client`.
 //! - `server`: Enables the HTTP `server`.
+//! - `zeroize`: Overwrites bytes received over HTTP/1 (the read buffer, request
+//!   and response heads, body chunks) before their memory is freed. This costs
+//!   one extra copy of each head and body chunk.
 //!
 //! [feature flags]: https://doc.rust-lang.org/cargo/reference/manifest.html#the-features-section
 //!

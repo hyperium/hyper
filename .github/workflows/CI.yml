@@ -109,6 +109,10 @@ jobs:
       - name: Test
         run: cargo test ${{ matrix.features }}
 
+      - name: Test with zeroize
+        if: matrix.rust == 'stable'
+        run: cargo test --features full,zeroize
+
       - name: Test all benches
         if: matrix.benches
         run: cargo test --benches ${{ matrix.features }}
