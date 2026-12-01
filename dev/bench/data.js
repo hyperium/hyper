@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796069714937,
+  "lastUpdate": 1796154819775,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -14969,6 +14969,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 45734,
             "range": "± 8329.05",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39233213+RomanEmreis@users.noreply.github.com",
+            "name": "Roman",
+            "username": "RomanEmreis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "98fa50319a889d09e0d2415e4d466684e29c4df0",
+          "message": "perf(http1): reuse the header read timer within one connection (#4285)\n\nThe server drops the header read timer after each request head, so the\nnext request has to create a new one. With TokioTimer, this causes an\nallocation per request and extra locking in tokio's timer driver.\n\nKeep the timer after parsing the header and use the existing reset logic\nto update its deadline for the next request.\n\nCloses #4280",
+          "timestamp": "2026-12-01T14:52:56-05:00",
+          "tree_id": "ffcda502016fc9d8f0267b7752ee0754a369a6a3",
+          "url": "https://github.com/hyperium/hyper/commit/98fa50319a889d09e0d2415e4d466684e29c4df0"
+        },
+        "date": 1796154817309,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 28580,
+            "range": "± 2548.47",
             "unit": "ns/iter"
           }
         ]
