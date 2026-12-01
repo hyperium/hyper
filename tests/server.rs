@@ -2910,6 +2910,103 @@ async fn h2_connect_backpressure_bidirectional() {
 }
 
 #[tokio::test]
+async fn h2_incoming_manual_flow_control() {
+    // The protocol default, so the client may send it before it has seen the
+    // server's SETTINGS.
+    const WINDOW: usize = 65_535;
+
+    async fn read_with_manual_flow_control(mut body: IncomingBody) -> Result<(), String> {
+        if body.http2_stream_id() != Some(1) {
+            return Err(format!("stream id {:?}", body.http2_stream_id()));
+        }
+        body.manual_flow_control();
+
+        // The stream's initial window arrives without any release.
+        let mut received = 0;
+        while received < WINDOW {
+            let frame = match body.frame().await {
+                Some(Ok(frame)) => frame,
+                other => return Err(format!("first window: {:?}", other)),
+            };
+            if let Ok(data) = frame.into_data() {
+                received += data.len();
+            }
+        }
+
+        // Reading did not release capacity, so nothing more can arrive.
+        let stalled = tokio::time::timeout(Duration::from_millis(100), body.frame()).await;
+        if stalled.is_ok() {
+            return Err("data arrived without a release".into());
+        }
+
+        // Releasing what was read lets the rest through.
+        body.release_capacity(received);
+        while let Some(frame) = body.frame().await {
+            let frame = frame.map_err(|e| e.to_string())?;
+            if let Ok(data) = frame.into_data() {
+                received += data.len();
+                body.release_capacity(data.len());
+            }
+        }
+        if received != WINDOW * 2 {
+            return Err(format!("received {}", received));
+        }
+        Ok(())
+    }
+
+    let (listener, addr) = setup_tcp_listener();
+    let conn = connect_async(addr).await;
+
+    let (h2, connection) = h2::client::handshake(conn).await.unwrap();
+    tokio::spawn(async move {
+        connection.await.unwrap();
+    });
+    let mut h2 = h2.ready().await.unwrap();
+
+    let client = tokio::spawn(async move {
+        let request = Request::post("http://localhost/").body(()).unwrap();
+        let (response, mut send_stream) = h2.send_request(request, false).unwrap();
+        // Twice the stream window: the second half can only be sent once the
+        // server releases capacity.
+        send_stream
+            .send_data(Bytes::from(vec![b'a'; WINDOW * 2]), true)
+            .unwrap();
+        let response = response.await.unwrap();
+        let status = response.status();
+        let mut body = response.into_body();
+        let mut message = Vec::new();
+        while let Some(chunk) = body.data().await {
+            let chunk = chunk.unwrap();
+            message.extend_from_slice(&chunk);
+            let _ = body.flow_control().release_capacity(chunk.len());
+        }
+        assert_eq!(status, StatusCode::OK, "{}", s(&message));
+    });
+
+    let svc = service_fn(|req: Request<IncomingBody>| async move {
+        let response = match read_with_manual_flow_control(req.into_body()).await {
+            Ok(()) => Response::new(Full::new(Bytes::new())),
+            Err(message) => Response::builder()
+                .status(StatusCode::INTERNAL_SERVER_ERROR)
+                .body(Full::new(Bytes::from(message)))
+                .unwrap(),
+        };
+        Ok::<_, hyper::Error>(response)
+    });
+
+    let (socket, _) = listener.accept().await.unwrap();
+    let socket = TokioIo::new(socket);
+    http2::Builder::new(TokioExecutor)
+        .initial_stream_window_size(WINDOW as u32)
+        .adaptive_window(false)
+        .serve_connection(socket, svc)
+        .await
+        .unwrap();
+
+    client.await.unwrap();
+}
+
+#[tokio::test]
 async fn parse_errors_send_4xx_response() {
     let (listener, addr) = setup_tcp_listener();
 

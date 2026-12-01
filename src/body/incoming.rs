@@ -53,6 +53,9 @@ enum Kind {
         data_done: bool,
         ping: ping::Recorder,
         recv: h2::RecvStream,
+        /// Set by `Incoming::manual_flow_control`: capacity is released only
+        /// by `Incoming::release_capacity`, not as data is read.
+        manual: bool,
     },
     #[cfg(feature = "ffi")]
     Ffi(crate::ffi::UserBody),
@@ -75,6 +78,71 @@ enum Kind {
 pub(crate) use super::chan::Sender;
 
 impl Incoming {
+    /// Stops releasing HTTP/2 flow-control capacity as this body is read.
+    ///
+    /// By default, each DATA frame read from an HTTP/2 body is released back
+    /// to the peer at once, so the peer may keep sending as fast as the body is
+    /// read. After this call, capacity is only released by
+    /// [`Incoming::release_capacity`], so the reader decides how much the peer
+    /// may send beyond the stream's initial window, for example until the data
+    /// already read has been processed or forwarded.
+    ///
+    /// Has no effect on HTTP/1 bodies.
+    pub fn manual_flow_control(&mut self) {
+        match &mut self.kind {
+            #[cfg(all(feature = "http2", any(feature = "client", feature = "server")))]
+            Kind::H2 {
+                manual,
+                content_length: _,
+                data_done: _,
+                ping: _,
+                recv: _,
+            } => *manual = true,
+            _ => {}
+        }
+    }
+
+    /// Releases `len` bytes of HTTP/2 flow-control capacity back to the peer.
+    ///
+    /// Meant to be used after [`Incoming::manual_flow_control`], with the
+    /// length of data already read from this body. Releasing more than was
+    /// read is ignored by the stream.
+    ///
+    /// Has no effect on HTTP/1 bodies.
+    pub fn release_capacity(&mut self, len: usize) {
+        #[cfg(not(all(feature = "http2", any(feature = "client", feature = "server"))))]
+        let _ = len;
+        match &mut self.kind {
+            #[cfg(all(feature = "http2", any(feature = "client", feature = "server")))]
+            Kind::H2 {
+                recv,
+                content_length: _,
+                data_done: _,
+                ping: _,
+                manual: _,
+            } => {
+                let _ = recv.flow_control().release_capacity(len);
+            }
+            _ => {}
+        }
+    }
+
+    /// Returns the HTTP/2 stream identifier of the message this body belongs
+    /// to, or `None` if it is not an HTTP/2 body.
+    pub fn http2_stream_id(&self) -> Option<u32> {
+        match &self.kind {
+            #[cfg(all(feature = "http2", any(feature = "client", feature = "server")))]
+            Kind::H2 {
+                recv,
+                content_length: _,
+                data_done: _,
+                ping: _,
+                manual: _,
+            } => Some(recv.stream_id().as_u32()),
+            _ => None,
+        }
+    }
+
     /// Create a `Body` stream with an associated sender half.
     ///
     /// Useful when wanting to stream chunks from another thread.
@@ -124,6 +192,7 @@ impl Incoming {
             ping,
             content_length,
             recv,
+            manual: false,
         })
     }
 
@@ -181,11 +250,14 @@ impl Body for Incoming {
                 ping,
                 recv: h2,
                 content_length: len,
+                manual,
             } => {
                 if !*data_done {
                     match ready!(h2.poll_data(cx)) {
                         Some(Ok(bytes)) => {
-                            let _ = h2.flow_control().release_capacity(bytes.len());
+                            if !*manual {
+                                let _ = h2.flow_control().release_capacity(bytes.len());
+                            }
                             len.sub_if(bytes.len() as u64);
                             ping.record_data(bytes.len());
                             return Poll::Ready(Some(Ok(Frame::data(bytes))));
@@ -229,6 +301,7 @@ impl Body for Incoming {
                 content_length: _,
                 data_done: _,
                 ping: _,
+                manual: _,
             } => h2.is_end_stream(),
             #[cfg(feature = "ffi")]
             Kind::Ffi(..) => false,
@@ -261,6 +334,7 @@ impl Body for Incoming {
                 data_done: _,
                 ping: _,
                 recv: _,
+                manual: _,
             } => opt_len(content_length),
             #[cfg(feature = "ffi")]
             Kind::Ffi(..) => SizeHint::default(),
@@ -343,6 +417,14 @@ mod tests {
             mem::size_of::<Option<Sender>>(),
             "Option<Sender>"
         );
+    }
+
+    #[test]
+    fn http2_flow_control_methods_do_nothing_on_other_bodies() {
+        let mut body = super::Incoming::empty();
+        body.manual_flow_control();
+        body.release_capacity(1024);
+        assert_eq!(body.http2_stream_id(), None);
     }
 
     #[cfg(all(feature = "nightly", not(miri)))]
