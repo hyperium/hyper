@@ -53,7 +53,7 @@ enum BufKind<B> {
     Exact(B),
     Limited(Take<B>),
     Chunked(Chain<Chain<ChunkSize, B>, StaticBuf>),
-    ChunkedEnd(StaticBuf),
+    Static(StaticBuf),
     Trailers(Chain<Chain<StaticBuf, Bytes>, StaticBuf>),
 }
 
@@ -116,9 +116,7 @@ impl Encoder {
     pub(crate) fn end<B>(&self) -> Result<Option<EncodedBuf<B>>, NotEof> {
         match self.kind {
             Kind::Length(0) => Ok(None),
-            Kind::Chunked(_) => Ok(Some(EncodedBuf {
-                kind: BufKind::ChunkedEnd(b"0\r\n\r\n"),
-            })),
+            Kind::Chunked(_) => Ok(Some(EncodedBuf::from_static(b"0\r\n\r\n"))),
             #[cfg(feature = "server")]
             Kind::CloseDelimited => Ok(None),
             Kind::Length(n) => Err(NotEof(n)),
@@ -289,6 +287,14 @@ fn is_valid_trailer_field(name: &HeaderName) -> bool {
     )
 }
 
+impl<B> EncodedBuf<B> {
+    pub(super) fn from_static(buf: StaticBuf) -> Self {
+        Self {
+            kind: BufKind::Static(buf),
+        }
+    }
+}
+
 impl<B> Buf for EncodedBuf<B>
 where
     B: Buf,
@@ -299,7 +305,7 @@ where
             BufKind::Exact(b) => b.remaining(),
             BufKind::Limited(b) => b.remaining(),
             BufKind::Chunked(b) => b.remaining(),
-            BufKind::ChunkedEnd(b) => b.remaining(),
+            BufKind::Static(b) => b.remaining(),
             BufKind::Trailers(b) => b.remaining(),
         }
     }
@@ -310,7 +316,7 @@ where
             BufKind::Exact(b) => b.chunk(),
             BufKind::Limited(b) => b.chunk(),
             BufKind::Chunked(b) => b.chunk(),
-            BufKind::ChunkedEnd(b) => b.chunk(),
+            BufKind::Static(b) => b.chunk(),
             BufKind::Trailers(b) => b.chunk(),
         }
     }
@@ -321,7 +327,7 @@ where
             BufKind::Exact(b) => b.advance(cnt),
             BufKind::Limited(b) => b.advance(cnt),
             BufKind::Chunked(b) => b.advance(cnt),
-            BufKind::ChunkedEnd(b) => b.advance(cnt),
+            BufKind::Static(b) => b.advance(cnt),
             BufKind::Trailers(b) => b.advance(cnt),
         }
     }
@@ -332,7 +338,7 @@ where
             BufKind::Exact(b) => b.chunks_vectored(dst),
             BufKind::Limited(b) => b.chunks_vectored(dst),
             BufKind::Chunked(b) => b.chunks_vectored(dst),
-            BufKind::ChunkedEnd(b) => b.chunks_vectored(dst),
+            BufKind::Static(b) => b.chunks_vectored(dst),
             BufKind::Trailers(b) => b.chunks_vectored(dst),
         }
     }
