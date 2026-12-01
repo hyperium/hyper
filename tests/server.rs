@@ -2650,7 +2650,9 @@ async fn h2_server_rst_stream_no_error_mid_body() {
             }
             let request = req_builder.body(()).unwrap();
             let (_response, mut send_stream) = h2.send_request(request, false).unwrap();
-            send_stream.send_data(Bytes::from_static(b"abc"), false).unwrap();
+            send_stream
+                .send_data(Bytes::from_static(b"abc"), false)
+                .unwrap();
             send_stream.send_reset(h2::Reason::NO_ERROR);
             drop(send_stream);
 
