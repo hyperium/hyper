@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796154819775,
+  "lastUpdate": 1796154918718,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -74779,6 +74779,114 @@ window.BENCHMARK_DATA = {
             "name": "http2_parallel_x10_res_1mb",
             "value": 3621066,
             "range": "± 139342.98",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39233213+RomanEmreis@users.noreply.github.com",
+            "name": "Roman",
+            "username": "RomanEmreis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "98fa50319a889d09e0d2415e4d466684e29c4df0",
+          "message": "perf(http1): reuse the header read timer within one connection (#4285)\n\nThe server drops the header read timer after each request head, so the\nnext request has to create a new one. With TokioTimer, this causes an\nallocation per request and extra locking in tokio's timer driver.\n\nKeep the timer after parsing the header and use the existing reset logic\nto update its deadline for the next request.\n\nCloses #4280",
+          "timestamp": "2026-12-01T14:52:56-05:00",
+          "tree_id": "ffcda502016fc9d8f0267b7752ee0754a369a6a3",
+          "url": "https://github.com/hyperium/hyper/commit/98fa50319a889d09e0d2415e4d466684e29c4df0"
+        },
+        "date": 1796154915287,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "http1_consecutive_x1_both_100kb",
+            "value": 67290,
+            "range": "± 1763.32",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_both_10mb",
+            "value": 4206822,
+            "range": "± 262300.33",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_empty",
+            "value": 20798,
+            "range": "± 434.05",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_req_10b",
+            "value": 22043,
+            "range": "± 348.02",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_empty",
+            "value": 30450,
+            "range": "± 892.87",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_100kb",
+            "value": 98135,
+            "range": "± 2174.61",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_10b",
+            "value": 40998568,
+            "range": "± 37660.65",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_empty",
+            "value": 77299,
+            "range": "± 1510.32",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks",
+            "value": 24008442,
+            "range": "± 8284846.15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_adaptive_window",
+            "value": 29265050,
+            "range": "± 28040762.85",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_max_window",
+            "value": 7317950,
+            "range": "± 121086.76",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10mb",
+            "value": 91592242,
+            "range": "± 41658342.34",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_10mb",
+            "value": 51594900,
+            "range": "± 625418.28",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_1mb",
+            "value": 5264115,
+            "range": "± 117685.49",
             "unit": "ns/iter"
           }
         ]
