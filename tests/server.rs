@@ -34,6 +34,59 @@ use tokio::pin;
 
 mod support;
 
+#[tokio::test]
+async fn h2_request_body_reset_without_end_stream() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        for content_length in [None, Some("10"), Some("3")] {
+            let (client_io, server_io) = tokio::io::duplex(4096);
+            let (body_tx, mut body_rx) = tokio::sync::mpsc::channel(1);
+            let service = service_fn(move |req: Request<IncomingBody>| {
+                body_tx.try_send(req.into_body()).unwrap();
+                future::ready(Ok::<_, hyper::Error>(Response::new(Empty::<Bytes>::new())))
+            });
+            let server = tokio::spawn(
+                http2::Builder::new(TokioExecutor)
+                    .serve_connection(TokioIo::new(server_io), service),
+            );
+
+            let (mut client, connection) = h2::client::handshake(client_io).await.unwrap();
+            let connection = tokio::spawn(connection);
+            let mut request = Request::post("https://localhost/");
+            if let Some(length) = content_length {
+                request = request.header("content-length", length);
+            }
+            let (_response, mut stream) = client
+                .send_request(request.body(()).unwrap(), false)
+                .unwrap();
+            stream.send_data(Bytes::from_static(b"abc"), false).unwrap();
+
+            let mut body = body_rx.recv().await.unwrap();
+            // Read the DATA before sending the reset so it reaches the body.
+            assert_eq!(
+                body.frame().await.unwrap().unwrap().into_data().unwrap(),
+                "abc"
+            );
+            stream.send_reset(h2::Reason::NO_ERROR);
+
+            let err = match body.collect().await {
+                Err(err) => err,
+                Ok(_) => panic!(
+                    "reset ended the request body cleanly with Content-Length {content_length:?}"
+                ),
+            };
+            let source = std::error::Error::source(&err).unwrap();
+            assert_eq!(
+                source.downcast_ref::<h2::Error>().unwrap().reason(),
+                Some(h2::Reason::NO_ERROR)
+            );
+            connection.abort();
+            server.abort();
+        }
+    })
+    .await
+    .expect("request body reset test timed out");
+}
+
 #[test]
 fn get_should_ignore_body() {
     let server = serve();
