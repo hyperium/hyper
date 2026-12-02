@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796154918718,
+  "lastUpdate": 1796218513177,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -14999,6 +14999,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 28580,
             "range": "± 2548.47",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "sean@seanmonstar.com",
+            "name": "Sean McArthur",
+            "username": "seanmonstar"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "71325101031883ddb4f338041458fc6877161ea7",
+          "message": "fix(http2): propagate early EOF NO_ERROR on body reads (#4296)",
+          "timestamp": "2026-12-02T08:34:27-05:00",
+          "tree_id": "431604814decdda0f0020859adfd8f2564d98a2c",
+          "url": "https://github.com/hyperium/hyper/commit/71325101031883ddb4f338041458fc6877161ea7"
+        },
+        "date": 1796218510460,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 33585,
+            "range": "± 4023.21",
             "unit": "ns/iter"
           }
         ]
