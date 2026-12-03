@@ -402,7 +402,7 @@ in `docs/MSRV.md`, and at time of writing is as follows:
 
 Rust 1.100, which stabilized `!`, was released on November 12th,
 2026. Rust 1.100 version would accordingly become a candidate for potential use
-in hyper on May 12th, 2026 at the soonest. This would be a significant step
+in hyper on May 12th, 2027 at the soonest. This would be a significant step
 forward for hyper, and could leave some users in some sensitive environments
 stranded without a viable path towards further upgrades.
 
