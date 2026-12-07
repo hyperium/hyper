@@ -1,3 +1,14 @@
+### v1.13.1 (2026-12-07)
+
+
+#### Bug Fixes
+
+* **http1:**
+  * preserve write order for 100 Continue when previous body buffered (#4300) ([84e063d6](https://github.com/hyperium/hyper/commit/84e063d63ff9e5c3a3dcaf37dec9b2901a487416))
+  * always cancel OnUpgrade when response rejects (#4292) ([e70e536e](https://github.com/hyperium/hyper/commit/e70e536e58d392dc920d20e54af4f6a54ccc668d))
+* **http2:** propagate early EOF NO_ERROR on body reads (#4296) ([71325101](https://github.com/hyperium/hyper/commit/71325101031883ddb4f338041458fc6877161ea7))
+
+
 ## v1.13.0 (2026-11-23)
 
 
