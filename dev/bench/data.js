@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796218598768,
+  "lastUpdate": 1796658110412,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15029,6 +15029,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 33585,
             "range": "± 4023.21",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "sean@seanmonstar.com",
+            "name": "Sean McArthur",
+            "username": "seanmonstar"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "84e063d63ff9e5c3a3dcaf37dec9b2901a487416",
+          "message": "fix(http1): preserve write order for 100 Continue when previous body buffered (#4300)\n\nIf there are buffered body bytes, wanting to write the 100 Continue will now\nenqueue them into the buffer deque.",
+          "timestamp": "2026-12-07T10:40:54-05:00",
+          "tree_id": "b070f83a6f8fb6a838960461a2e8d668a058a4b0",
+          "url": "https://github.com/hyperium/hyper/commit/84e063d63ff9e5c3a3dcaf37dec9b2901a487416"
+        },
+        "date": 1796658106981,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 39265,
+            "range": "± 14073.88",
             "unit": "ns/iter"
           }
         ]
