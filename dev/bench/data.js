@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796658110412,
+  "lastUpdate": 1796658156937,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -75055,6 +75055,114 @@ window.BENCHMARK_DATA = {
             "name": "http2_parallel_x10_res_1mb",
             "value": 4198371,
             "range": "± 164452.51",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "sean@seanmonstar.com",
+            "name": "Sean McArthur",
+            "username": "seanmonstar"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "84e063d63ff9e5c3a3dcaf37dec9b2901a487416",
+          "message": "fix(http1): preserve write order for 100 Continue when previous body buffered (#4300)\n\nIf there are buffered body bytes, wanting to write the 100 Continue will now\nenqueue them into the buffer deque.",
+          "timestamp": "2026-12-07T10:40:54-05:00",
+          "tree_id": "b070f83a6f8fb6a838960461a2e8d668a058a4b0",
+          "url": "https://github.com/hyperium/hyper/commit/84e063d63ff9e5c3a3dcaf37dec9b2901a487416"
+        },
+        "date": 1796658154395,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "http1_consecutive_x1_both_100kb",
+            "value": 38990,
+            "range": "± 4466.78",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_both_10mb",
+            "value": 2746535,
+            "range": "± 235191.48",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_empty",
+            "value": 14734,
+            "range": "± 357.67",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_req_10b",
+            "value": 15791,
+            "range": "± 728.85",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_empty",
+            "value": 17684,
+            "range": "± 424.57",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_100kb",
+            "value": 53566,
+            "range": "± 556.60",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_10b",
+            "value": 41000457,
+            "range": "± 29074.08",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_empty",
+            "value": 46134,
+            "range": "± 848.37",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks",
+            "value": 25466126,
+            "range": "± 8451197.15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_adaptive_window",
+            "value": 4870307,
+            "range": "± 22158066.59",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_max_window",
+            "value": 4687377,
+            "range": "± 237786.83",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10mb",
+            "value": 31490311,
+            "range": "± 1769323.16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_10mb",
+            "value": 32299702,
+            "range": "± 1608075.81",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_1mb",
+            "value": 3336324,
+            "range": "± 348551.64",
             "unit": "ns/iter"
           }
         ]
