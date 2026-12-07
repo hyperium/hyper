@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796658156937,
+  "lastUpdate": 1796658372023,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15059,6 +15059,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 39265,
             "range": "± 14073.88",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "sean@seanmonstar.com",
+            "name": "Sean McArthur",
+            "username": "seanmonstar"
+          },
+          "committer": {
+            "email": "sean@seanmonstar.com",
+            "name": "Sean McArthur",
+            "username": "seanmonstar"
+          },
+          "distinct": true,
+          "id": "16ac4b5f42b0933d95ae9782c635d5d4c7173afc",
+          "message": "v1.13.1",
+          "timestamp": "2026-12-07T10:42:03-05:00",
+          "tree_id": "3267d9f226cd52a37a378b6eed0f579aaa85a92e",
+          "url": "https://github.com/hyperium/hyper/commit/16ac4b5f42b0933d95ae9782c635d5d4c7173afc"
+        },
+        "date": 1796658369235,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 33910,
+            "range": "± 4964.96",
             "unit": "ns/iter"
           }
         ]
