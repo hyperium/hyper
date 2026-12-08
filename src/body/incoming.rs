@@ -191,7 +191,11 @@ impl Body for Incoming {
                             return Poll::Ready(Some(Ok(Frame::data(bytes))));
                         }
                         Some(Err(e)) => {
-                            return Poll::Ready(Some(Err(crate::Error::new_body(e))));
+                            let err = match ping.ensure_not_timed_out() {
+                                Ok(()) => crate::Error::new_body(e),
+                                Err(timeout) => timeout,
+                            };
+                            return Poll::Ready(Some(Err(err)));
                         }
                         None => {
                             *data_done = true;
