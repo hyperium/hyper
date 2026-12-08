@@ -3567,6 +3567,128 @@ mod conn {
 
     // https://github.com/hyperium/hyper/issues/4003
     //
+    // With the adaptive window, a BDP window size update that comes while the
+    // client's SETTINGS still waits for an ACK must not close the connection.
+    // The window size is sent once the server acknowledges the SETTINGS.
+    #[tokio::test]
+    async fn h2_adaptive_window_update_while_settings_pending() {
+        const FRAME_HEADERS: u8 = 0x1;
+        const FRAME_SETTINGS: u8 = 0x4;
+        const FRAME_PING: u8 = 0x6;
+        const SETTINGS_INITIAL_WINDOW_SIZE: u16 = 0x4;
+
+        fn frame(kind: u8, flags: u8, stream_id: u32, payload: &[u8]) -> Vec<u8> {
+            let mut buf = Vec::with_capacity(9 + payload.len());
+            buf.extend_from_slice(&(payload.len() as u32).to_be_bytes()[1..]);
+            buf.push(kind);
+            buf.push(flags);
+            buf.extend_from_slice(&stream_id.to_be_bytes());
+            buf.extend_from_slice(payload);
+            buf
+        }
+
+        fn data(len: usize, end_stream: bool) -> Vec<u8> {
+            frame(0x0, end_stream as u8, 1, &vec![b'x'; len])
+        }
+
+        async fn read_frame(io: &mut DuplexStream) -> (u8, u8, Vec<u8>) {
+            let mut head = [0; 9];
+            io.read_exact(&mut head).await.unwrap();
+            let len = u32::from_be_bytes([0, head[0], head[1], head[2]]) as usize;
+            let mut payload = vec![0; len];
+            io.read_exact(&mut payload).await.unwrap();
+            (head[3], head[4], payload)
+        }
+
+        let (client_io, mut server_io, _) = setup_duplex_test_server();
+        let (window_tx, window_rx) = oneshot::channel::<u32>();
+
+        tokio::spawn(async move {
+            let mut preface = [0; 24];
+            server_io.read_exact(&mut preface).await.unwrap();
+            server_io
+                .write_all(&frame(FRAME_SETTINGS, 0, 0, &[]))
+                .await
+                .unwrap();
+
+            // The client's SETTINGS is not acknowledged until the body is sent
+            loop {
+                let (kind, flags, payload) = read_frame(&mut server_io).await;
+                if kind == FRAME_HEADERS {
+                    // HEADERS with END_HEADERS and `:status: 200`
+                    let mut out = frame(FRAME_HEADERS, 0x4, 1, &[0x88]);
+                    out.extend(data(1000, false));
+                    server_io.write_all(&out).await.unwrap();
+                } else if kind == FRAME_PING && flags == 0 {
+                    // The BDP ping: send most of the window before the PING ACK,
+                    // so the client asks for a larger window
+                    let mut out = Vec::new();
+                    for _ in 0..3 {
+                        out.extend(data(16_000, false));
+                    }
+                    server_io.write_all(&out).await.unwrap();
+                    // The client counts the bytes as the body is read
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    server_io
+                        .write_all(&frame(FRAME_PING, 0x1, 0, &payload))
+                        .await
+                        .unwrap();
+                    break;
+                }
+            }
+
+            // The client handles the PING ACK while its SETTINGS is still pending
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let mut out = frame(FRAME_SETTINGS, 0x1, 0, &[]);
+            out.extend(data(3, true));
+            server_io.write_all(&out).await.unwrap();
+            let window = loop {
+                let (kind, flags, payload) = read_frame(&mut server_io).await;
+                if kind != FRAME_SETTINGS || flags != 0 {
+                    continue;
+                }
+                let window = payload.chunks(6).find_map(|setting| {
+                    let id = u16::from_be_bytes([setting[0], setting[1]]);
+                    (id == SETTINGS_INITIAL_WINDOW_SIZE).then(|| {
+                        u32::from_be_bytes([setting[2], setting[3], setting[4], setting[5]])
+                    })
+                });
+                if let Some(window) = window {
+                    break window;
+                }
+            };
+            let _ = window_tx.send(window);
+            // Keep the connection open while the test reads the window size
+            future::pending::<()>().await;
+        });
+
+        let io = TokioIo::new(client_io);
+        let (mut client, conn) = conn::http2::Builder::new(TokioExecutor)
+            .timer(TokioTimer)
+            .adaptive_window(true)
+            .handshake::<_, Empty<Bytes>>(io)
+            .await
+            .expect("http handshake");
+        tokio::spawn(async move {
+            conn.await.expect("client conn");
+        });
+
+        let req = Request::builder()
+            .uri("http://localhost/")
+            .body(Empty::<Bytes>::new())
+            .unwrap();
+        let res = client.send_request(req).await.expect("send_request");
+        assert_eq!(res.status(), StatusCode::OK);
+        let body = res.into_body().collect().await.expect("body").to_bytes();
+        assert_eq!(body.len(), 49_003);
+
+        let window = tokio::time::timeout(Duration::from_secs(5), window_rx)
+            .await
+            .expect("window size update timed out")
+            .expect("server task");
+        assert!(window > 65_535, "window size {window}");
+    }
+
     // An idle `PipeToSendStream` must not reserve any connection-level flow
     // control capacity speculatively. If it does, a first stream that has
     // filled the connection window will pin the remaining byte(s), and no
