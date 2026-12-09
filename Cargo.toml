@@ -33,7 +33,7 @@ futures-core = { version = "0.3.31", optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"], optional = true }
 h2 = { version = "0.4.16", optional = true }
 http-body-util = { version = "0.1", optional = true }
-httparse = { version = "1.9", optional = true }
+httparse = { version = "1.9", git = "https://github.com/nox/httparse.git", rev = "0be19565af0d92f775e2591f087de740dd5535c0", optional = true }
 httpdate = { version = "1.0", optional = true }
 itoa = { version = "1", optional = true }
 pin-project-lite = { version = "0.2.4", optional = true }
