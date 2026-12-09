@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796658437104,
+  "lastUpdate": 1796846149121,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15089,6 +15089,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 33910,
             "range": "± 4964.96",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "sean@seanmonstar.com",
+            "name": "Sean McArthur",
+            "username": "seanmonstar"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9067b9c5b6b2aa4b739a8c812ee3c8d7e3edf6ea",
+          "message": "docs(contrib): introduce an AI_POLICY (#4277)",
+          "timestamp": "2026-12-09T14:54:53-05:00",
+          "tree_id": "24d08b0c755ce966e729ffc3964ce8b469d4deec",
+          "url": "https://github.com/hyperium/hyper/commit/9067b9c5b6b2aa4b739a8c812ee3c8d7e3edf6ea"
+        },
+        "date": 1796846145926,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 43365,
+            "range": "± 8387.71",
             "unit": "ns/iter"
           }
         ]
