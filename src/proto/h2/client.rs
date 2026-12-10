@@ -470,6 +470,7 @@ pin_project! {
         #[pin]
         ping: Option<Recorder>,
         cancel_rx: Option<oneshot::Receiver<()>>,
+        err_tx: Option<oneshot::Sender<crate::Error>>,
     }
 }
 
@@ -505,8 +506,13 @@ where
 
         match Pin::new(&mut this.pipe).poll(cx) {
             Poll::Ready(result) => {
-                if let Err(_e) = result {
-                    debug!("client request body error: {}", _e);
+                if let Err(e) = result {
+                    debug!("client request body error: {}", e);
+                    let reason = e.h2_reason();
+                    if let Some(err_tx) = this.err_tx.take() {
+                        let _ = err_tx.send(e);
+                    }
+                    this.pipe.as_mut().send_reset(reason);
                 }
                 drop(this.conn_drop_ref.take().expect("Future polled twice"));
                 drop(this.ping.take().expect("Future polled twice"));
@@ -533,6 +539,8 @@ where
         // reset the stream when the client cancels the request.
         let (cancel_tx, cancel_rx) = oneshot::channel::<()>();
 
+        let (err_tx, err_rx) = oneshot::channel::<crate::Error>();
+
         let send_stream = if !f.is_connect {
             if !f.eos {
                 let mut pipe = PipeToSendStream::new(f.body, f.body_tx);
@@ -540,7 +548,12 @@ where
                 // eagerly see if the body pipe is ready and
                 // can thus skip allocating in the executor
                 match Pin::new(&mut pipe).poll(cx) {
-                    Poll::Ready(_) => (),
+                    Poll::Ready(Ok(())) => (),
+                    Poll::Ready(Err(e)) => {
+                        let reason = e.h2_reason();
+                        let _ = err_tx.send(e);
+                        Pin::new(&mut pipe).send_reset(reason);
+                    }
                     Poll::Pending => {
                         let conn_drop_ref = self.conn_drop_ref.clone();
                         // keep the ping recorder's knowledge of an
@@ -553,6 +566,7 @@ where
                             conn_drop_ref: Some(conn_drop_ref),
                             ping: Some(ping),
                             cancel_rx: Some(cancel_rx),
+                            err_tx: Some(err_tx),
                         };
                         // Clear send task
                         self.executor
@@ -575,6 +589,7 @@ where
                     send_stream: Some(send_stream),
                     exec: self.executor.clone(),
                     cancel_tx: Some(cancel_tx),
+                    err_rx: Some(err_rx),
                 },
                 call_back: Some(f.cb),
             },
@@ -596,6 +611,7 @@ pin_project! {
         send_stream: Option<Option<SendStream<SendBuf<<B as Body>::Data>>>>,
         exec: E,
         cancel_tx: Option<oneshot::Sender<()>>,
+        err_rx: Option<oneshot::Receiver<crate::Error>>,
     }
 }
 
@@ -667,6 +683,14 @@ where
             }
             Err(err) => {
                 ping.ensure_not_timed_out().map_err(|e| (e, None))?;
+
+                // We reset the stream because sending the request body
+                // failed: report that error instead of the reset.
+                if err.is_reset() && !err.is_remote() {
+                    if let Some(Ok(Some(body_err))) = this.err_rx.take().map(|mut rx| rx.try_recv()) {
+                        return Poll::Ready(Err((body_err, None)));
+                    }
+                }
 
                 debug!("client response error: {}", err);
                 Poll::Ready(Err((crate::Error::new_h2(err), None::<Request<B>>)))

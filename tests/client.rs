@@ -3176,6 +3176,102 @@ mod conn {
     }
 
     #[tokio::test]
+    async fn http2_request_body_chunk_too_big() {
+        // A single DATA chunk larger than h2's MAX_WINDOW_SIZE ((1 << 31) - 1)
+        // makes `SendStream::send_data` fail with `UserError::PayloadTooBig`.
+        use hyper::service::service_fn;
+        use std::convert::Infallible;
+
+        /// A `Buf` that claims `remaining` bytes without allocating them.
+        struct HugeBuf {
+            remaining: usize,
+        }
+
+        impl Buf for HugeBuf {
+            fn remaining(&self) -> usize {
+                self.remaining
+            }
+
+            fn chunk(&self) -> &[u8] {
+                static ZEROS: [u8; 1024] = [0; 1024];
+                &ZEROS[..self.remaining.min(ZEROS.len())]
+            }
+
+            fn advance(&mut self, cnt: usize) {
+                assert!(cnt <= self.remaining);
+                self.remaining -= cnt;
+            }
+        }
+
+        /// A body that yields a single `HugeBuf` DATA frame.
+        struct HugeBody(Option<HugeBuf>);
+
+        impl Body for HugeBody {
+            type Data = HugeBuf;
+            type Error = Infallible;
+
+            fn poll_frame(
+                mut self: Pin<&mut Self>,
+                _cx: &mut Context<'_>,
+            ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
+                Poll::Ready(self.0.take().map(|buf| Ok(Frame::data(buf))))
+            }
+
+            fn is_end_stream(&self) -> bool {
+                self.0.is_none()
+            }
+        }
+
+        let (client_io, server_io, _) = setup_duplex_test_server();
+
+        // gRPC-like server: reads the whole request body before responding.
+        tokio::spawn(async move {
+            let _ = hyper::server::conn::http2::Builder::new(TokioExecutor)
+                .timer(TokioTimer)
+                .serve_connection(
+                    TokioIo::new(server_io),
+                    service_fn(|req: Request<hyper::body::Incoming>| async move {
+                        let _ = req.into_body().collect().await;
+                        Ok::<_, Infallible>(Response::new(Empty::<Bytes>::new()))
+                    }),
+                )
+                .await;
+        });
+
+        let (mut client, conn) = conn::http2::Builder::new(TokioExecutor)
+            .timer(TokioTimer)
+            .handshake(TokioIo::new(client_io))
+            .await
+            .expect("http handshake");
+
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+
+        let req = Request::post("/helloworld.Greeter/SayHello")
+            .header("content-type", "application/grpc")
+            .body(HugeBody(Some(HugeBuf { remaining: 1 << 31 })))
+            .unwrap();
+        let res = tokio::time::timeout(Duration::from_secs(5), client.send_request(req))
+            .await
+            .expect("send_request should not hang after PayloadTooBig");
+        let err = res.expect_err("request with a too-big DATA chunk should fail");
+        println!("send_request error: {:?}", err);
+        assert!(
+            format!("{:?}", err).contains("PayloadTooBig"),
+            "expected h2 PayloadTooBig in the error, got: {:?}",
+            err
+        );
+        assert_eq!(err.to_string(), "error writing a body to connection");
+        assert_eq!(
+            err.source().map(|e| e.to_string()).as_deref(),
+            Some("user error: payload too big"),
+        );
+    }
+
+
+
+    #[tokio::test]
     async fn h2_connect() {
         let (client_io, server_io, _) = setup_duplex_test_server();
 
