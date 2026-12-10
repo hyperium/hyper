@@ -548,12 +548,7 @@ where
                 // eagerly see if the body pipe is ready and
                 // can thus skip allocating in the executor
                 match Pin::new(&mut pipe).poll(cx) {
-                    Poll::Ready(Ok(())) => (),
-                    Poll::Ready(Err(e)) => {
-                        let reason = e.h2_reason();
-                        let _ = err_tx.send(e);
-                        Pin::new(&mut pipe).send_reset(reason);
-                    }
+                    Poll::Ready(_) => (),
                     Poll::Pending => {
                         let conn_drop_ref = self.conn_drop_ref.clone();
                         // keep the ping recorder's knowledge of an
