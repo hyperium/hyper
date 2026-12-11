@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796846197513,
+  "lastUpdate": 1797023798759,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15119,6 +15119,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 43365,
             "range": "± 8387.71",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "61780293+atishay-kasliwal@users.noreply.github.com",
+            "name": "Atishay Kasliwal",
+            "username": "atishay-kasliwal"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fca57ce2fd06196bdae7d9911ac058cd9f9f3599",
+          "message": "fix(http2): keep client connection when adaptive window update finds SETTINGS pending (#4302)\n\nWith the adaptive window, a BDP window size update while an earlier\nSETTINGS frame waits for its ACK made h2 return SendSettingsWhilePending,\nand the client connection closed with it. The window size is now kept and\nsent once the ACK has been read.\n\nCloses #4297",
+          "timestamp": "2026-12-11T16:15:41-05:00",
+          "tree_id": "493a0fa4f2edcd45fdf23aaf6fbf1be6e0e36f28",
+          "url": "https://github.com/hyperium/hyper/commit/fca57ce2fd06196bdae7d9911ac058cd9f9f3599"
+        },
+        "date": 1797023795566,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 42352,
+            "range": "± 8187.52",
             "unit": "ns/iter"
           }
         ]
