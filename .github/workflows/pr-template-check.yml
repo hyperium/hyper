@@ -8,4 +8,8 @@ permissions: {}
 
 jobs:
   verify-template:
+    permissions:
+      pull-requests: write
     uses: hyperium/.github/.github/workflows/pr-template-check.yml@master
+    with:
+      comment-on-open: true
