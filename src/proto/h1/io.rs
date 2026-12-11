@@ -238,7 +238,10 @@ where
                 .max()
                 .saturating_sub(self.read_buf.len()),
         );
-        if self.read_buf_remaining_mut() < next {
+        // Keep reading into the spare capacity left after earlier messages while
+        // it still makes a normal-sized read: reserving allocates a new buffer
+        // whenever those messages are still referenced.
+        if self.read_buf_remaining_mut() < self.read_buf_strategy.min_reusable() {
             self.read_buf.reserve(next);
         }
 
@@ -417,6 +420,18 @@ impl ReadStrategy {
     fn max(&self) -> usize {
         match *self {
             ReadStrategy::Adaptive { max, .. } => max,
+            #[cfg(feature = "client")]
+            ReadStrategy::Exact(exact) => exact,
+        }
+    }
+
+    /// The smallest spare capacity worth reading into instead of reserving
+    /// `next()`. Filling it still counts as in range for `record`, so reusing
+    /// it never shrinks the strategy. An exact strategy keeps its exact size.
+    #[allow(clippy::rest_pattern_accessible_field/*reason: this is an accessor*/)]
+    fn min_reusable(&self) -> usize {
+        match *self {
+            ReadStrategy::Adaptive { next, .. } => prev_power_of_two(next),
             #[cfg(feature = "client")]
             ReadStrategy::Exact(exact) => exact,
         }
@@ -740,6 +755,104 @@ mod tests {
             buffered.read_buf,
             b"HTTP/1.1 200 OK\r\nServer: hyper\r\n"[..]
         );
+    }
+
+    fn buffered_reading(chunks: &[&[u8]]) -> Buffered<Compat<tokio_test::io::Mock>, Cursor<Vec<u8>>> {
+        let mut mock = Mock::new();
+        for chunk in chunks {
+            mock.read(chunk);
+        }
+        Buffered::new(Compat::new(mock.build()))
+    }
+
+    async fn read_mem_all<T, B>(buffered: &mut Buffered<T, B>) -> Bytes
+    where
+        T: Read + Write + Unpin,
+        B: Buf,
+    {
+        futures_util::future::poll_fn(|cx| buffered.read_mem(cx, usize::MAX))
+            .await
+            .expect("read_mem")
+    }
+
+    /// Makes `reads` reads, holding each, and returns whether the last one
+    /// landed in the same buffer, right after the one before it.
+    async fn last_read_reuses_buffer<T, B>(buffered: &mut Buffered<T, B>, reads: usize) -> bool
+    where
+        T: Read + Write + Unpin,
+        B: Buf,
+    {
+        let mut held = Vec::with_capacity(reads);
+        for _ in 0..reads {
+            held.push(read_mem_all(buffered).await);
+        }
+        let (before, last) = (&held[reads - 2], &held[reads - 1]);
+        last.as_ptr() == before.as_ptr().wrapping_add(before.len())
+    }
+
+    #[cfg(not(miri))]
+    #[tokio::test]
+    async fn read_buf_reuses_spare_capacity_while_earlier_reads_are_held() {
+        let mut buffered = buffered_reading(&[b"first", b"second"]);
+        assert!(last_read_reuses_buffer(&mut buffered, 2).await);
+
+        let half = vec![b'a'; INIT_BUFFER_SIZE / 2];
+        let mut buffered = buffered_reading(&[&half, b"second"]);
+        assert!(
+            last_read_reuses_buffer(&mut buffered, 2).await,
+            "half a buffer left is still a normal-sized read"
+        );
+    }
+
+    #[cfg(not(miri))]
+    #[tokio::test]
+    async fn read_buf_reserves_when_spare_capacity_is_below_a_normal_read() {
+        let over_half = vec![b'a'; INIT_BUFFER_SIZE / 2 + 1];
+        let mut buffered = buffered_reading(&[&over_half, b"second"]);
+        assert!(!last_read_reuses_buffer(&mut buffered, 2).await);
+    }
+
+    #[cfg(not(miri))]
+    #[tokio::test]
+    async fn read_buf_reuse_threshold_follows_the_read_strategy() {
+        let grown = 2 * INIT_BUFFER_SIZE;
+        let (first, second, third) = (
+            vec![b'a'; INIT_BUFFER_SIZE],
+            vec![b'b'; 10_000],
+            vec![b'c'; grown],
+        );
+        let mut buffered = buffered_reading(&[&first, &second, &third]);
+
+        let _first = read_mem_all(&mut buffered).await;
+        assert_eq!(buffered.read_buf_strategy.next(), grown);
+        let _second = read_mem_all(&mut buffered).await;
+        // 6384 bytes are left: more than half the initial size, less than half of `grown`.
+        let third = read_mem_all(&mut buffered).await;
+
+        assert_eq!(third.len(), grown, "third read should get a full-size buffer");
+    }
+
+    #[cfg(not(miri))]
+    #[tokio::test]
+    async fn read_buf_reuses_spare_capacity_down_to_the_in_range_read_size() {
+        // With `next` at 12288, `record` counts reads of 4096 bytes or more as
+        // in range, so 4096 bytes of spare capacity are reused.
+        let max = 12288;
+        let (first, second) = (vec![b'a'; INIT_BUFFER_SIZE], vec![b'b'; max - 4096]);
+        let mut buffered = buffered_reading(&[&first, &second, b"third"]);
+        buffered.set_max_buf_size(max);
+
+        assert!(last_read_reuses_buffer(&mut buffered, 3).await);
+        assert_eq!(buffered.read_buf_strategy.next(), max);
+    }
+
+    #[cfg(feature = "client")]
+    #[cfg(not(miri))]
+    #[tokio::test]
+    async fn read_buf_exact_size_still_reserves_its_size() {
+        let mut buffered = buffered_reading(&[b"first", b"second"]);
+        buffered.set_read_buf_exact_size(INIT_BUFFER_SIZE);
+        assert!(!last_read_reuses_buffer(&mut buffered, 2).await);
     }
 
     #[test]
