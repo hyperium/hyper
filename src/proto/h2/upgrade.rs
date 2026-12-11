@@ -192,6 +192,10 @@ impl Read for H2Upgraded {
         let cnt = std::cmp::min(self.buf.len(), read_buf.remaining());
         read_buf.put_slice(&self.buf[..cnt]);
         self.buf.advance(cnt);
+        if self.buf.is_empty() {
+            // An empty slice still holds the received frame's memory.
+            self.buf = Bytes::new();
+        }
         let _ = self.recv_stream.flow_control().release_capacity(cnt);
         Poll::Ready(Ok(()))
     }
