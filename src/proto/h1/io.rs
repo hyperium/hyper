@@ -241,7 +241,9 @@ where
         // Keep reading into the spare capacity left after earlier messages while
         // it still makes a normal-sized read: reserving allocates a new buffer
         // whenever those messages are still referenced.
-        if self.read_buf_remaining_mut() < self.read_buf_strategy.min_reusable() {
+        if !self.read_buf.try_reclaim(next)
+            && self.read_buf_remaining_mut() < self.read_buf_strategy.min_reusable()
+        {
             self.read_buf.reserve(next);
         }
 
@@ -757,7 +759,9 @@ mod tests {
         );
     }
 
-    fn buffered_reading(chunks: &[&[u8]]) -> Buffered<Compat<tokio_test::io::Mock>, Cursor<Vec<u8>>> {
+    fn buffered_reading(
+        chunks: &[&[u8]],
+    ) -> Buffered<Compat<tokio_test::io::Mock>, Cursor<Vec<u8>>> {
         let mut mock = Mock::new();
         for chunk in chunks {
             mock.read(chunk);
@@ -806,6 +810,19 @@ mod tests {
 
     #[cfg(not(miri))]
     #[tokio::test]
+    async fn read_buf_reclaims_full_capacity_after_earlier_read_is_dropped() {
+        let full = vec![b'a'; INIT_BUFFER_SIZE];
+        let mut buffered = buffered_reading(&[&full[..INIT_BUFFER_SIZE / 2], &full]);
+
+        drop(read_mem_all(&mut buffered).await);
+        let second = read_mem_all(&mut buffered).await;
+
+        assert_eq!(second.len(), INIT_BUFFER_SIZE);
+        assert_eq!(buffered.read_buf_strategy.next(), 2 * INIT_BUFFER_SIZE);
+    }
+
+    #[cfg(not(miri))]
+    #[tokio::test]
     async fn read_buf_reserves_when_spare_capacity_is_below_a_normal_read() {
         let over_half = vec![b'a'; INIT_BUFFER_SIZE / 2 + 1];
         let mut buffered = buffered_reading(&[&over_half, b"second"]);
@@ -829,7 +846,11 @@ mod tests {
         // 6384 bytes are left: more than half the initial size, less than half of `grown`.
         let third = read_mem_all(&mut buffered).await;
 
-        assert_eq!(third.len(), grown, "third read should get a full-size buffer");
+        assert_eq!(
+            third.len(),
+            grown,
+            "third read should get a full-size buffer"
+        );
     }
 
     #[cfg(not(miri))]
