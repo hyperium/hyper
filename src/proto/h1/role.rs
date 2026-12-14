@@ -543,7 +543,10 @@ impl Server {
         {
             false
         } else {
-            !matches!(status, StatusCode::NO_CONTENT | StatusCode::NOT_MODIFIED)
+            !matches!(
+                status,
+                StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT | StatusCode::NOT_MODIFIED
+            )
         }
     }
 
@@ -551,7 +554,10 @@ impl Server {
         if status.is_informational() || method == Some(&Method::CONNECT) && status.is_success() {
             false
         } else {
-            !matches!(status, StatusCode::NO_CONTENT | StatusCode::NOT_MODIFIED)
+            !matches!(
+                status,
+                StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT | StatusCode::NOT_MODIFIED
+            )
         }
     }
 
