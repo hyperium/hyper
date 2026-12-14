@@ -720,7 +720,8 @@ where
                 // We reset the stream because sending the request body
                 // failed: report that error instead of the reset.
                 if err.is_reset() && !err.is_remote() {
-                    if let Some(Ok(Some(body_err))) = this.err_rx.take().map(|mut rx| rx.try_recv()) {
+                    if let Some(Ok(Some(body_err))) = this.err_rx.take().map(|mut rx| rx.try_recv())
+                    {
                         return Poll::Ready(Err((body_err, None)));
                     }
                 }
