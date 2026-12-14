@@ -8,7 +8,7 @@ use bytes::Bytes;
 use futures_core::ready;
 use h2::server::{Connection, Handshake, SendResponse};
 use h2::{Reason, RecvStream};
-use http::{Method, Request};
+use http::{Method, Request, StatusCode};
 use pin_project_lite::pin_project;
 
 use super::{ping, PipeToSendStream, SendBuf};
@@ -276,6 +276,7 @@ where
                         ping.record_non_data();
 
                         let is_connect = req.method() == Method::CONNECT;
+                        let is_head = req.method() == Method::HEAD;
                         let (mut parts, stream) = req.into_parts();
                         let (mut req, connect_parts) = if !is_connect {
                             (
@@ -310,6 +311,7 @@ where
 
                         let fut = H2Stream::new(
                             service.call(req),
+                            is_head,
                             connect_parts,
                             respond,
                             self.date_header,
@@ -368,6 +370,7 @@ pin_project! {
         B: Body,
     {
         reply: SendResponse<SendBuf<B::Data>>,
+        is_head: bool,
         #[pin]
         state: H2StreamState<F, B>,
         date_header: bool,
@@ -405,6 +408,7 @@ where
 {
     fn new(
         fut: F,
+        is_head: bool,
         connect_parts: Option<ConnectParts>,
         respond: SendResponse<SendBuf<B::Data>>,
         date_header: bool,
@@ -412,6 +416,7 @@ where
     ) -> H2Stream<F, B, E> {
         H2Stream {
             reply: respond,
+            is_head,
             state: H2StreamState::Service { fut, connect_parts },
             date_header,
             exec,
@@ -514,7 +519,20 @@ where
                         }
                     }
 
-                    if !body.is_end_stream() {
+                    // Responses to HEAD, and 204, 205, and 304 responses,
+                    // must not contain a body (RFC 9110).
+                    let body_not_allowed = *me.is_head
+                        || matches!(
+                            res.status(),
+                            StatusCode::NO_CONTENT
+                                | StatusCode::RESET_CONTENT
+                                | StatusCode::NOT_MODIFIED
+                        );
+                    if body_not_allowed && !*me.is_head {
+                        res.headers_mut().remove(::http::header::CONTENT_LENGTH);
+                    }
+
+                    if !body_not_allowed && !body.is_end_stream() {
                         // automatically set Content-Length from body...
                         if let Some(len) = body.size_hint().exact() {
                             headers::set_content_length_if_missing(res.headers_mut(), len);

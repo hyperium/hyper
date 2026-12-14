@@ -424,6 +424,27 @@ mod response_body_lengths {
     }
 
     #[tokio::test]
+    async fn http2_no_body_for_205() {
+        let server = serve_opts().http2().serve();
+        let addr_str = format!("http://{}", server.addr());
+        server
+            .reply()
+            .status(hyper::StatusCode::RESET_CONTENT)
+            .body("hi");
+
+        let client = TestClient::new().http2_only();
+        let uri = addr_str
+            .parse::<hyper::Uri>()
+            .expect("server addr should parse");
+
+        let res = client.get(uri).await.unwrap();
+        assert_eq!(res.status(), hyper::StatusCode::RESET_CONTENT);
+        assert_eq!(res.headers().get("content-length"), None);
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        assert!(body.is_empty());
+    }
+
+    #[tokio::test]
     async fn http2_implicit_empty_size_hint() {
         let server = serve_opts().http2().serve();
         let addr_str = format!("http://{}", server.addr());
@@ -738,6 +759,34 @@ fn response_does_not_set_chunked_if_body_not_allowed() {
     let mut lines = lines.skip_while(|line| !line.is_empty());
     assert_eq!(lines.next(), Some(""));
     assert_eq!(lines.next(), None);
+}
+
+#[test]
+fn response_205_doesnt_send_body_or_content_length() {
+    let _ = pretty_env_logger::try_init();
+    let server = serve();
+    server
+        .reply()
+        .status(hyper::StatusCode::RESET_CONTENT)
+        .body(b"hi");
+    let mut req = connect(server.addr());
+    req.write_all(
+        b"\
+        GET / HTTP/1.1\r\n\
+        Host: example.domain\r\n\
+        Connection: close\r\n\
+        \r\n\
+    ",
+    )
+    .unwrap();
+
+    let mut response = String::new();
+    req.read_to_string(&mut response).unwrap();
+
+    assert!(response.starts_with("HTTP/1.1 205 Reset Content\r\n"));
+    assert!(!response.contains("content-length"));
+    assert!(!response.contains("transfer-encoding"));
+    assert!(!response.contains("hi"));
 }
 
 #[test]
