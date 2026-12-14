@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797023870229,
+  "lastUpdate": 1797263008634,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15149,6 +15149,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 42352,
             "range": "± 8187.52",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "sean@seanmonstar.com",
+            "name": "Sean McArthur",
+            "username": "seanmonstar"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0b906b2732d44c33dec9974aaef2d3e3d268a0c1",
+          "message": "chore(ci): comment on prs with missing human authorship claim (#4308)",
+          "timestamp": "2026-12-14T10:42:44-05:00",
+          "tree_id": "af82c1a429f553acb34ab9a69d6ec4ac9dd7f062",
+          "url": "https://github.com/hyperium/hyper/commit/0b906b2732d44c33dec9974aaef2d3e3d268a0c1"
+        },
+        "date": 1797263005236,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 31554,
+            "range": "± 4459.03",
             "unit": "ns/iter"
           }
         ]
