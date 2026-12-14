@@ -215,6 +215,8 @@ pin_project! {
         ponger: Ponger,
         #[pin]
         conn: Connection<Compat<T>, SendBuf<<B as Body>::Data>>,
+        // A window size from the BDP that still has to be sent in a SETTINGS frame
+        pending_window_size: Option<u32>,
     }
 }
 
@@ -224,7 +226,11 @@ where
     T: Read + Write + Unpin,
 {
     fn new(ponger: Ponger, conn: Connection<Compat<T>, SendBuf<<B as Body>::Data>>) -> Self {
-        Conn { ponger, conn }
+        Conn {
+            ponger,
+            conn,
+            pending_window_size: None,
+        }
     }
 }
 
@@ -240,7 +246,7 @@ where
         match this.ponger.poll(cx) {
             Poll::Ready(ping::Ponged::SizeUpdate(wnd)) => {
                 this.conn.set_target_window_size(wnd);
-                this.conn.set_initial_window_size(wnd)?;
+                *this.pending_window_size = Some(wnd);
             }
             Poll::Ready(ping::Ponged::KeepAliveTimedOut) => {
                 debug!("connection keep-alive timed out");
@@ -249,7 +255,39 @@ where
             Poll::Pending => {}
         }
 
-        Pin::new(&mut this.conn).poll(cx)
+        // h2 refuses a new SETTINGS frame while an earlier one waits for its ACK,
+        // so the window size is sent again once the connection has read the ACK
+        send_pending_window_size(this.conn.as_mut(), this.pending_window_size);
+        let result = this.conn.as_mut().poll(cx);
+        if result.is_pending() && send_pending_window_size(this.conn, this.pending_window_size) {
+            // The connection has to be polled again to write the SETTINGS frame
+            cx.waker().wake_by_ref();
+        }
+        result
+    }
+}
+
+fn send_pending_window_size<T, B>(
+    conn: Pin<&mut Connection<Compat<T>, SendBuf<B>>>,
+    pending_window_size: &mut Option<u32>,
+) -> bool
+where
+    T: Read + Write + Unpin,
+    B: bytes::Buf,
+{
+    let wnd = match *pending_window_size {
+        Some(wnd) => wnd,
+        None => return false,
+    };
+    match conn.get_mut().set_initial_window_size(wnd) {
+        Ok(()) => {
+            *pending_window_size = None;
+            true
+        }
+        Err(_err) => {
+            trace!("delaying the BDP window size update: {}", _err);
+            false
+        }
     }
 }
 
