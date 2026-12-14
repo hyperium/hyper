@@ -6,7 +6,7 @@ use std::io::{self, Read, Write};
 use std::net::TcpListener as StdTcpListener;
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
@@ -33,6 +33,59 @@ use hyper::{Method, Request, Response, StatusCode, Uri, Version};
 use tokio::pin;
 
 mod support;
+
+#[tokio::test]
+async fn h2_request_body_reset_without_end_stream() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        for content_length in [None, Some("10"), Some("3")] {
+            let (client_io, server_io) = tokio::io::duplex(4096);
+            let (body_tx, mut body_rx) = tokio::sync::mpsc::channel(1);
+            let service = service_fn(move |req: Request<IncomingBody>| {
+                body_tx.try_send(req.into_body()).unwrap();
+                future::ready(Ok::<_, hyper::Error>(Response::new(Empty::<Bytes>::new())))
+            });
+            let server = tokio::spawn(
+                http2::Builder::new(TokioExecutor)
+                    .serve_connection(TokioIo::new(server_io), service),
+            );
+
+            let (mut client, connection) = h2::client::handshake(client_io).await.unwrap();
+            let connection = tokio::spawn(connection);
+            let mut request = Request::post("https://localhost/");
+            if let Some(length) = content_length {
+                request = request.header("content-length", length);
+            }
+            let (_response, mut stream) = client
+                .send_request(request.body(()).unwrap(), false)
+                .unwrap();
+            stream.send_data(Bytes::from_static(b"abc"), false).unwrap();
+
+            let mut body = body_rx.recv().await.unwrap();
+            // Read the DATA before sending the reset so it reaches the body.
+            assert_eq!(
+                body.frame().await.unwrap().unwrap().into_data().unwrap(),
+                "abc"
+            );
+            stream.send_reset(h2::Reason::NO_ERROR);
+
+            let err = match body.collect().await {
+                Err(err) => err,
+                Ok(_) => panic!(
+                    "reset ended the request body cleanly with Content-Length {content_length:?}"
+                ),
+            };
+            let source = std::error::Error::source(&err).unwrap();
+            assert_eq!(
+                source.downcast_ref::<h2::Error>().unwrap().reason(),
+                Some(h2::Reason::NO_ERROR)
+            );
+            connection.abort();
+            server.abort();
+        }
+    })
+    .await
+    .expect("request body reset test timed out");
+}
 
 #[test]
 fn get_should_ignore_body() {
@@ -1698,6 +1751,77 @@ async fn header_read_timeout_as_idle_timeout() {
 }
 
 #[tokio::test]
+async fn header_read_timeout_reuses_timer() {
+    struct CountingTimer(Arc<AtomicUsize>);
+
+    impl Timer for CountingTimer {
+        fn sleep(&self, duration: Duration) -> Pin<Box<dyn hyper::rt::Sleep>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            TokioTimer.sleep(duration)
+        }
+
+        fn sleep_until(&self, deadline: std::time::Instant) -> Pin<Box<dyn hyper::rt::Sleep>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            TokioTimer.sleep_until(deadline)
+        }
+
+        fn reset(
+            &self,
+            sleep: &mut Pin<Box<dyn hyper::rt::Sleep>>,
+            new_deadline: std::time::Instant,
+        ) {
+            TokioTimer.reset(sleep, new_deadline)
+        }
+    }
+
+    let (listener, addr) = setup_tcp_listener();
+
+    thread::spawn(move || {
+        let mut tcp = connect(&addr);
+        for _ in 0..3 {
+            tcp.write_all(
+                b"\
+                GET / HTTP/1.1\r\n\
+                \r\n\
+            ",
+            )
+            .expect("write");
+
+            let mut res = Vec::new();
+            let mut buf = [0u8; 256];
+            while !res.ends_with(b"\r\n\r\n") {
+                let n = tcp.read(&mut buf).expect("read");
+                assert_ne!(n, 0, "connection closed before the response");
+                res.extend_from_slice(&buf[..n]);
+            }
+
+            assert!(res.starts_with(b"HTTP/1.1 200 OK\r\n"));
+        }
+    });
+
+    let (socket, _) = listener.accept().await.unwrap();
+    let socket = TokioIo::new(socket);
+    let sleeps = Arc::new(AtomicUsize::new(0));
+    let conn = http1::Builder::new()
+        .timer(CountingTimer(sleeps.clone()))
+        .header_read_timeout(Duration::from_secs(5))
+        .serve_connection(
+            socket,
+            service_fn(|_| {
+                let res = Response::builder()
+                    .status(200)
+                    .body(Empty::<Bytes>::new())
+                    .unwrap();
+                future::ready(Ok::<_, hyper::Error>(res))
+            }),
+        );
+
+    conn.await.unwrap();
+    // one timer per connection - every head after the first resets it
+    assert_eq!(sleeps.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn upgrades() {
     let (listener, addr) = setup_tcp_listener();
     let (tx, rx) = oneshot::channel();
@@ -1819,18 +1943,23 @@ async fn upgrades_new() {
             b"\
             GET / HTTP/1.1\r\n\
             Upgrade: foobar\r\n\
-            Connection: upgrade\r\n\
+            Connection: close, Upgrade\r\n\
             \r\n\
             eagerly optimistic\
         ",
         )
         .expect("write 1");
         let mut buf = [0; 256];
-        tcp.read(&mut buf).expect("read 1");
+        let response = read_until(&mut tcp, |buf| buf.ends_with(b"\r\n\r\n")).expect("read 1");
 
-        let response = s(&buf);
+        let response = s(&response);
         assert!(response.starts_with("HTTP/1.1 101 Switching Protocols\r\n"));
         assert!(!has_header(response, "content-length"));
+        assert!(
+            response.contains("\r\nconnection: upgrade\r\n"),
+            "{response}"
+        );
+        assert!(!response.contains("close"), "{response}");
         let _ = read_101_tx.send(());
 
         let n = tcp.read(&mut buf).expect("read 2");
@@ -1846,6 +1975,7 @@ async fn upgrades_new() {
             Response::builder()
                 .status(101)
                 .header("upgrade", "foobar")
+                .header("connection", "upgrade")
                 .body(Empty::<Bytes>::new())
                 .unwrap(),
         )
@@ -1916,6 +2046,51 @@ async fn upgrades_ignored() {
 
     let res2 = client.request(make_req()).await.expect("req 2");
     assert_eq!(res2.status(), 200);
+}
+
+#[tokio::test]
+async fn rejected_upgrades_are_canceled() {
+    for (request, status, status_line) in [
+        (
+            "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: upgrade\r\nUpgrade: foobar\r\n\r\n",
+            StatusCode::UNAUTHORIZED,
+            "HTTP/1.1 401 Unauthorized\r\n",
+        ),
+        (
+            "CONNECT localhost:80 HTTP/1.1\r\nHost: localhost:80\r\n\r\n",
+            StatusCode::PROXY_AUTHENTICATION_REQUIRED,
+            "HTTP/1.1 407 Proxy Authentication Required\r\n",
+        ),
+    ] {
+        let (mut client, server) = tokio::io::duplex(1024);
+        let (upgrade_tx, mut upgrade_rx) = tokio::sync::mpsc::unbounded_channel();
+        let service = service_fn(move |mut req: Request<IncomingBody>| {
+            upgrade_tx.send(hyper::upgrade::on(&mut req)).unwrap();
+            let mut response = Response::new(Empty::<Bytes>::new());
+            *response.status_mut() = status;
+            future::ok::<_, hyper::Error>(response)
+        });
+        let connection = tokio::spawn(
+            http1::Builder::new()
+                .serve_connection(TokioIo::new(server), service)
+                .with_upgrades(),
+        );
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            client.write_all(request.as_bytes()).await.unwrap();
+            let mut response = vec![0; status_line.len()];
+            client.read_exact(&mut response).await.unwrap();
+            assert_eq!(response, status_line.as_bytes());
+
+            let upgrade = upgrade_rx.recv().await.unwrap();
+            assert!(upgrade.await.unwrap_err().is_canceled());
+        })
+        .await
+        .expect("upgrade should be canceled while the client is still connected");
+
+        drop(client);
+        connection.await.unwrap().unwrap();
+    }
 }
 
 #[tokio::test]

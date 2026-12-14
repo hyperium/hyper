@@ -296,7 +296,7 @@ impl<E> Builder<E> {
 
     /// Set whether the `date` header should be included in HTTP responses.
     ///
-    /// Note that including the `date` header is recommended by RFC 7231.
+    /// Note that including the `date` header is recommended by RFC 9110.
     ///
     /// Default is true.
     pub fn auto_date_header(&mut self, enabled: bool) -> &mut Self {
