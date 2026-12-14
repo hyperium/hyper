@@ -3269,8 +3269,6 @@ mod conn {
         );
     }
 
-
-
     #[tokio::test]
     async fn h2_connect() {
         let (client_io, server_io, _) = setup_duplex_test_server();
