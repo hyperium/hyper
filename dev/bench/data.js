@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797263056127,
+  "lastUpdate": 1797343821879,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15179,6 +15179,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 31554,
             "range": "± 4459.03",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "frvzmb@gmail.com",
+            "name": "Alexander Emelin",
+            "username": "FZambia"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a6eef70dfab92c47225e7ed66a22800de2b9ee0",
+          "message": "perf(http2): release a read frame's memory in upgraded streams (#4304)\n\nAn upgraded HTTP/2 stream kept the empty remainder of the last DATA\npayload it read. That slice still referenced the connection buffer the\nframe was decoded from, so an idle upgraded stream held that memory\nuntil its next frame arrived.",
+          "timestamp": "2026-12-15T09:09:34-05:00",
+          "tree_id": "955b4759c0d3523476ee0987ed69c1ed542d9f92",
+          "url": "https://github.com/hyperium/hyper/commit/2a6eef70dfab92c47225e7ed66a22800de2b9ee0"
+        },
+        "date": 1797343819066,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 30381,
+            "range": "± 4725.14",
             "unit": "ns/iter"
           }
         ]
