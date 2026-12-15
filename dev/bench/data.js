@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797343821879,
+  "lastUpdate": 1797343890718,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -75745,6 +75745,114 @@ window.BENCHMARK_DATA = {
             "name": "http2_parallel_x10_res_1mb",
             "value": 2454331,
             "range": "± 15828.06",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "frvzmb@gmail.com",
+            "name": "Alexander Emelin",
+            "username": "FZambia"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a6eef70dfab92c47225e7ed66a22800de2b9ee0",
+          "message": "perf(http2): release a read frame's memory in upgraded streams (#4304)\n\nAn upgraded HTTP/2 stream kept the empty remainder of the last DATA\npayload it read. That slice still referenced the connection buffer the\nframe was decoded from, so an idle upgraded stream held that memory\nuntil its next frame arrived.",
+          "timestamp": "2026-12-15T09:09:34-05:00",
+          "tree_id": "955b4759c0d3523476ee0987ed69c1ed542d9f92",
+          "url": "https://github.com/hyperium/hyper/commit/2a6eef70dfab92c47225e7ed66a22800de2b9ee0"
+        },
+        "date": 1797343886353,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "http1_consecutive_x1_both_100kb",
+            "value": 36611,
+            "range": "± 619.20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_both_10mb",
+            "value": 3904368,
+            "range": "± 333843.09",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_empty",
+            "value": 11465,
+            "range": "± 1044.93",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_req_10b",
+            "value": 12334,
+            "range": "± 200.88",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_empty",
+            "value": 18359,
+            "range": "± 425.55",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_100kb",
+            "value": 51926,
+            "range": "± 1065.59",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_10b",
+            "value": 40997594,
+            "range": "± 68524.74",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_empty",
+            "value": 60946,
+            "range": "± 1219.81",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks",
+            "value": 21115740,
+            "range": "± 8315480.79",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_adaptive_window",
+            "value": 29871888,
+            "range": "± 16052211.58",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_max_window",
+            "value": 4267167,
+            "range": "± 95927.10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10mb",
+            "value": 34865710,
+            "range": "± 847971.44",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_10mb",
+            "value": 33768027,
+            "range": "± 451728.62",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_1mb",
+            "value": 3440042,
+            "range": "± 59709.04",
             "unit": "ns/iter"
           }
         ]
