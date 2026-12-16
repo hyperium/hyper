@@ -3379,6 +3379,72 @@ async fn http2_keep_alive_detects_unresponsive_client() {
 }
 
 #[tokio::test]
+async fn http2_keep_alive_timeout_errors_request_body() {
+    let (listener, addr) = setup_tcp_listener();
+
+    tokio::spawn(async move {
+        let mut conn = connect_async(addr).await;
+
+        conn.write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+            .await
+            .expect("client preface");
+        conn.write_all(&[
+            0, 0, 0, // len
+            4, // kind
+            0, // flag
+            0, 0, 0, 0, // stream id
+        ])
+        .await
+        .expect("client settings");
+
+        conn.write_all(&[
+            0, 0, 3, // len
+            1, // kind
+            4, // flag: END_HEADERS
+            0, 0, 0, 1, // stream id
+            0x83, 0x86, 0x84, // :method POST, :scheme http, :path /
+        ])
+        .await
+        .expect("client headers");
+
+        let mut buf = [0u8; 1024];
+        loop {
+            let n = conn.read(&mut buf).await.expect("client.read");
+            if n == 0 {
+                break;
+            }
+        }
+    });
+
+    let (socket, _) = listener.accept().await.expect("accept");
+    let socket = TokioIo::new(socket);
+
+    let (body_tx, body_rx) = oneshot::channel();
+    let body_tx = Arc::new(Mutex::new(Some(body_tx)));
+    let service = service_fn(move |req: Request<IncomingBody>| {
+        let body_tx = body_tx.clone();
+        async move {
+            let result = req.into_body().collect().await;
+            let _ = body_tx.lock().unwrap().take().unwrap().send(result);
+            Ok::<_, hyper::Error>(Response::new(Empty::<Bytes>::new()))
+        }
+    });
+
+    let _ = http2::Builder::new(TokioExecutor)
+        .timer(TokioTimer)
+        .keep_alive_interval(Duration::from_secs(1))
+        .keep_alive_timeout(Duration::from_secs(1))
+        .serve_connection(socket, service)
+        .await;
+
+    let err = body_rx
+        .await
+        .expect("service read the body")
+        .expect_err("body should error");
+    assert!(err.is_timeout(), "{:?}", err);
+}
+
+#[tokio::test]
 async fn http2_keep_alive_with_responsive_client() {
     let (listener, addr) = setup_tcp_listener();
 
