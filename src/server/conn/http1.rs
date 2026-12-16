@@ -79,6 +79,7 @@ pub struct Builder {
     h1_max_headers: Option<usize>,
     h1_max_header_size: Option<usize>,
     h1_header_read_timeout: Dur,
+    h1_idle_timeout: Dur,
     h1_writev: Option<bool>,
     max_buf_size: Option<usize>,
     pipeline_flush: bool,
@@ -251,6 +252,7 @@ impl Builder {
             h1_max_headers: None,
             h1_max_header_size: None,
             h1_header_read_timeout: Dur::Default(Some(Duration::from_secs(30))),
+            h1_idle_timeout: Dur::Default(Some(Duration::from_secs(60))),
             h1_writev: None,
             max_buf_size: None,
             pipeline_flush: false,
@@ -358,8 +360,10 @@ impl Builder {
         self
     }
 
-    /// Set a timeout for reading client request headers. If a client does not
-    /// transmit the entire header within this time, the connection is closed.
+    /// Set a timeout for reading client request headers, starting when a
+    /// connection opens (first request) and upon the start of a subsequent
+    /// request's header. If a client does not transmit the entire header within
+    /// this time, the connection is closed.
     ///
     /// Requires a [`Timer`] set by [`Builder::timer`] to take effect. Panics if `header_read_timeout` is configured
     /// without a [`Timer`].
@@ -369,6 +373,24 @@ impl Builder {
     /// Default is 30 seconds.
     pub fn header_read_timeout(&mut self, read_timeout: impl Into<Option<Duration>>) -> &mut Self {
         self.h1_header_read_timeout = Dur::Configured(read_timeout.into());
+        self
+    }
+
+    /// Set a timeout for idleness on keep-alive connections. If a client does
+    /// not start transmitting the header within this time after the last
+    /// response, the connection is closed.
+    ///
+    /// Once the client starts transmitting such a header,
+    /// [`Builder::header_read_timeout`] applies instead.
+    ///
+    /// Requires a [`Timer`] set by [`Builder::timer`] to take effect. Panics if `idle_timeout` is configured
+    /// without a [`Timer`].
+    ///
+    /// Pass `None` to disable.
+    ///
+    /// Default is 60 seconds.
+    pub fn idle_timeout(&mut self, idle_timeout: impl Into<Option<Duration>>) -> &mut Self {
+        self.h1_idle_timeout = Dur::Configured(idle_timeout.into());
         self
     }
 
@@ -496,11 +518,21 @@ impl Builder {
         if let Some(max_header_size) = self.h1_max_header_size {
             conn.set_http1_max_header_size(max_header_size);
         }
+        if matches!(self.timer, Time::Empty)
+            && [self.h1_header_read_timeout, self.h1_idle_timeout]
+                .iter()
+                .any(|dur| matches!(dur, Dur::Default(Some(_))))
+        {
+            warn!("default header_read_timeout and/or idle_timeout disabled: no timer set");
+        }
         if let Some(dur) = self
             .timer
             .check(self.h1_header_read_timeout, "header_read_timeout")
         {
             conn.set_http1_header_read_timeout(dur);
+        }
+        if let Some(dur) = self.timer.check(self.h1_idle_timeout, "idle_timeout") {
+            conn.set_http1_idle_timeout(dur);
         }
         if let Some(writev) = self.h1_writev {
             if writev {

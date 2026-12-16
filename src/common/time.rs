@@ -73,10 +73,7 @@ impl Time {
     pub(crate) fn check(&self, dur: Dur, name: &'static str) -> Option<Duration> {
         match dur {
             Dur::Default(Some(dur)) => match self {
-                Time::Empty => {
-                    warn!("timeout `{}` has default, but no timer set", name,);
-                    None
-                }
+                Time::Empty => None,
                 Time::Timer(..) => Some(dur),
             },
             Dur::Configured(Some(dur)) => match self {
