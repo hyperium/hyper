@@ -5,8 +5,8 @@ use std::error::Error as StdError;
 use pin_project_lite::pin_project;
 
 use crate::body::{Body, Incoming as IncomingBody};
-use crate::rt::quic;
 use crate::service::HttpService;
+use h3::quic;
 
 pin_project! {
     /// A Future representing an HTTP/3 connection.
@@ -32,9 +32,7 @@ pub struct Builder<E> {
 impl<E> Builder<E> {
     /// Create a new connection builder.
     pub fn new(exec: E) -> Self {
-        Self {
-            exec,
-        }
+        Self { exec }
     }
 
     /// Bind a connection together with a [`Service`](crate::service::Service).
@@ -47,7 +45,7 @@ impl<E> Builder<E> {
         S::Error: Into<Box<dyn StdError + Send + Sync>>,
         Bd: Body + 'static,
         Bd::Error: Into<Box<dyn StdError + Send + Sync>>,
-        Q: quic::Connection<Bd>,
+        Q: quic::Connection<Bd::Data>,
         //E: Http2ServerConnExec<S::Future, Bd>,
         E: Clone,
     {
