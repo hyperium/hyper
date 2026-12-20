@@ -1,3 +1,70 @@
+### v1.13.1 (2026-12-07)
+
+
+#### Bug Fixes
+
+* **http1:**
+  * preserve write order for 100 Continue when previous body buffered (#4300) ([84e063d6](https://github.com/hyperium/hyper/commit/84e063d63ff9e5c3a3dcaf37dec9b2901a487416))
+  * always cancel OnUpgrade when response rejects (#4292) ([e70e536e](https://github.com/hyperium/hyper/commit/e70e536e58d392dc920d20e54af4f6a54ccc668d))
+* **http2:** propagate early EOF NO_ERROR on body reads (#4296) ([71325101](https://github.com/hyperium/hyper/commit/71325101031883ddb4f338041458fc6877161ea7))
+
+
+## v1.13.0 (2026-11-23)
+
+
+#### Bug Fixes
+
+* **client:** fail parked h2 request with connection error on close (#4275) ([dea9acb5](https://github.com/hyperium/hyper/commit/dea9acb5344e0e34bb9196f5493464db68edd24a), closes [#4269](https://github.com/hyperium/hyper/issues/4269))
+* **http1:**
+  * preserve streaming bodies when coercing HTTP/2 requests (#4236) ([21da6a59](https://github.com/hyperium/hyper/commit/21da6a59db9a90631302e7b173c106b723b9065f))
+  * prevent `SendRequest` from reporting ready while a request is pending (#4247) ([47c725c4](https://github.com/hyperium/hyper/commit/47c725c459ede66e68ad705f7da9a901abbbdc17), closes [#4246](https://github.com/hyperium/hyper/issues/4246))
+  * avoid adding connection-close to 101 responses (#4248) ([ac3f9501](https://github.com/hyperium/hyper/commit/ac3f9501de373388fb9914e285134cfec2283bd8), closes [#4244](https://github.com/hyperium/hyper/issues/4244))
+  * error when final body chunk is shorter than content-length (#4270) ([75062064](https://github.com/hyperium/hyper/commit/750620646ba0777daa45be3d82bd1704dcf470b8))
+  * drop Content-Length when a response also has Transfer-Encoding (#4264) ([378f8479](https://github.com/hyperium/hyper/commit/378f8479b8b703d098b46de1cec9ea648f12ea69), closes [#4263](https://github.com/hyperium/hyper/issues/4263))
+  * drain in-flight requests before dispatcher shutdown (#4222) ([97fff93e](https://github.com/hyperium/hyper/commit/97fff93e53f9e6a993f2d6a25d50883b7b8752a7), closes [#4202](https://github.com/hyperium/hyper/issues/4202))
+* **http2:**
+  * report zero body size hint for HEAD responses (#4237) ([4e1c0fbb](https://github.com/hyperium/hyper/commit/4e1c0fbb9db68936c952c481321d96f536568283))
+  * prevent requests from hanging during concurrent connection shutdown race (#4242) ([5634b91d](https://github.com/hyperium/hyper/commit/5634b91d607ba1b781699765b22f16fd6ec1c8b7))
+  * strip all headers named in every Connection header (#4271) ([a44e32a7](https://github.com/hyperium/hyper/commit/a44e32a7f85a1f98e34307ae17985c0bc1349a03))
+  * keep connection open after rejecting CONNECT (#4235) ([88520c3e](https://github.com/hyperium/hyper/commit/88520c3eaea391f8ba49591a84f8439998b76191))
+
+
+#### Features
+
+* **http2:** add an executor getter for server and client (#4250) ([b638fc0d](https://github.com/hyperium/hyper/commit/b638fc0de351987f3eaffa2bdabd393c8679a9e8))
+
+
+## v1.12.0 (2026-10-06)
+
+
+#### Bug Fixes
+
+* **http1:**
+  * withdraw a stale want when the client dispatcher takes a request (#4208) ([c44f1cc5](https://github.com/hyperium/hyper/commit/c44f1cc51c2bc45b502031a646d3d54315bd7a16))
+  * remove content-length if transfer-encoding is auto-added (#4224) ([69396fdd](https://github.com/hyperium/hyper/commit/69396fdd960629d69b09cc6c9b367ef8650c001d))
+  * always remove content-length if transfer-encoding is sent (#4223) ([a5d7fd78](https://github.com/hyperium/hyper/commit/a5d7fd7861598c0b8c857cb75240a75bcfbd96a3))
+  * let a Connection close token win over a later keep-alive (#4201) ([5dadff76](https://github.com/hyperium/hyper/commit/5dadff76d1cb5d21046218df3568569fbba8ed21))
+  * preserve hop-by-hop when setting close or keep-alive (#4196) ([74a39081](https://github.com/hyperium/hyper/commit/74a39081ff1496970fb75da75c5282b23a9b69e5))
+* **http2:** do not reserve capacity for idle Upgraded streams (#4198) ([e89d0d93](https://github.com/hyperium/hyper/commit/e89d0d93d9566210ee95aea234a00952ebc4a202))
+
+
+#### Features
+
+* **http1:** add max_header_size limit for server and client (#4183) ([d1cd14ef](https://github.com/hyperium/hyper/commit/d1cd14eff392be63a2318d690cc9380723ec61a1), closes [#3832](https://github.com/hyperium/hyper/issues/3832))
+
+
+### v1.11.1 (2026-08-27)
+
+
+#### Bug Fixes
+
+* **http1:**
+  * detect TE: trailers caselessly and with other values (#4152) ([72fcf545](https://github.com/hyperium/hyper/commit/72fcf545c9b4a261f31d89bafd3019a2d4e9e1d7))
+  * recognize `\n\r\n` as a head terminator in the partial-read fast path (#4147) ([3534d75c](https://github.com/hyperium/hyper/commit/3534d75c898da17b023e6bff9b4cf71afed123ad), closes [#4145](https://github.com/hyperium/hyper/issues/4145))
+  * flush bytes buffered by the write re-check before yielding (#4143) ([f660f5bf](https://github.com/hyperium/hyper/commit/f660f5bf6eed3fe793f899507ff5bb9e266d4b0d))
+  * evict pooled conn on request-side Connection: close (#4110) ([da19be08](https://github.com/hyperium/hyper/commit/da19be08f34d3da01c4c0f9cfe2837e7d377f73d))
+
+
 ## v1.11.0 (2026-07-20)
 
 

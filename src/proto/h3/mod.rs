@@ -3,6 +3,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use bytes::Buf;
+use h3::quic;
 use h3::server::Connection;
 
 use pin_project_lite::pin_project;
@@ -12,7 +13,7 @@ mod glue;
 pin_project! {
     pub(crate) struct Server<Q, S, B, E>
     where
-        Q: crate::rt::quic::Connection<B>,
+        Q: quic::Connection<B>,
         B: Buf,
     {
         exec: E,
@@ -23,7 +24,7 @@ pin_project! {
 
 impl<Q, S, B, E> Future for Server<Q, S, B, E>
 where
-    Q: crate::rt::quic::Connection<B>,
+    Q: quic::Connection<B>,
     B: Buf,
 {
     type Output = crate::Result<()>;

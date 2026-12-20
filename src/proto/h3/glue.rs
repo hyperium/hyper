@@ -1,6 +1,7 @@
 use std::task::{Context, Poll};
 
 use bytes::Buf;
+use h3::quic;
 
 pub(super) struct Conn<Q>(Q);
 
@@ -10,21 +11,23 @@ pub(super) struct RecvStream<S>(S);
 
 impl<Q, B> h3::quic::Connection<B> for Conn<Q>
 where
-    Q: crate::rt::quic::Connection<B>,
+    Q: quic::Connection<B>,
     B: Buf,
 {
     type RecvStream = RecvStream<Q::RecvStream>;
     type OpenStreams = Self;
 
-    fn poll_accept_recv(&mut self, _cx: &mut Context<'_>)
-        -> Poll<Result<Self::RecvStream, h3::quic::ConnectionErrorIncoming>>
-    {
+    fn poll_accept_recv(
+        &mut self,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Result<Self::RecvStream, h3::quic::ConnectionErrorIncoming>> {
         todo!();
     }
 
-    fn poll_accept_bidi(&mut self, _cx: &mut Context<'_>)
-        -> Poll<Result<Self::BidiStream, h3::quic::ConnectionErrorIncoming>>
-    {
+    fn poll_accept_bidi(
+        &mut self,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Result<Self::BidiStream, h3::quic::ConnectionErrorIncoming>> {
         todo!();
     }
 
@@ -35,32 +38,32 @@ where
 
 impl<Q, B> h3::quic::OpenStreams<B> for Conn<Q>
 where
-    Q: crate::rt::quic::Connection<B>,
+    Q: quic::Connection<B>,
     B: Buf,
 {
     type BidiStream = BidiStream<Q::BidiStream>;
     type SendStream = SendStream<Q::SendStream>;
 
-    fn poll_open_send(&mut self, _cx: &mut Context<'_>)
-        -> Poll<Result<Self::SendStream, h3::quic::StreamErrorIncoming>>
-    {
+    fn poll_open_send(
+        &mut self,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Result<Self::SendStream, h3::quic::StreamErrorIncoming>> {
         todo!();
     }
 
-    fn poll_open_bidi(&mut self, _cx: &mut Context<'_>)
-        -> Poll<Result<Self::BidiStream, h3::quic::StreamErrorIncoming>>
-    {
+    fn poll_open_bidi(
+        &mut self,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Result<Self::BidiStream, h3::quic::StreamErrorIncoming>> {
         todo!();
     }
 
-    fn close(&mut self, _: h3::error::Code, _: &[u8]) {
-
-    }
+    fn close(&mut self, _: h3::error::Code, _: &[u8]) {}
 }
 
 impl<S, B> h3::quic::SendStream<B> for BidiStream<S>
 where
-    S: crate::rt::quic::SendStream<B>,
+    S: quic::SendStream<B>,
     B: Buf,
 {
     // Required methods
@@ -92,7 +95,7 @@ where
 
 impl<S, B> h3::quic::SendStream<B> for SendStream<S>
 where
-    S: crate::rt::quic::SendStream<B>,
+    S: quic::SendStream<B>,
     B: Buf,
 {
     // Required methods
@@ -124,7 +127,7 @@ where
 
 impl<S> h3::quic::RecvStream for BidiStream<S>
 where
-    S: crate::rt::quic::RecvStream,
+    S: quic::RecvStream,
 {
     type Buf = S::Buf;
 
@@ -145,7 +148,7 @@ where
 
 impl<S> h3::quic::RecvStream for RecvStream<S>
 where
-    S: crate::rt::quic::RecvStream,
+    S: quic::RecvStream,
 {
     type Buf = S::Buf;
 
