@@ -16,10 +16,13 @@
 //! Extensions are stored in the `Extensions` map of a request or response. You can access them using:
 //!
 //! ```rust
+//! # #[cfg(any(feature = "http1", feature = "ffi"))]
+//! # {
 //! # let response = http::Response::new(());
 //! if let Some(ext) = response.extensions().get::<hyper::ext::ReasonPhrase>() {
 //!     // use the extension
 //! }
+//! # }
 //! ```
 //!
 //! # Extension Groups

@@ -348,3 +348,8 @@ required-features = ["full"]
 name = "h1_ready_in_flight"
 path = "tests/h1_ready_in_flight.rs"
 required-features = ["full"]
+
+[[test]]
+name = "h1_flush_before_yield"
+path = "tests/h1_flush_before_yield.rs"
+required-features = ["full"]
