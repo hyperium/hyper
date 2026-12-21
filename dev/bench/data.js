@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797343890718,
+  "lastUpdate": 1797881757669,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15209,6 +15209,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 30381,
             "range": "± 4725.14",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "qingyuehanxi@foxmail.com",
+            "name": "Sif",
+            "username": "qingyuehanxi"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c8161f4358fd8f09949785c93d57fca852491bdf",
+          "message": "test(lib): fix cargo test failures with default features (#4312)\n\nRequire full for h1_flush_before_yield to cover the HTTP/1 server and\nshared test helpers. Gate the ext example on http1 or ffi to match the\nReasonPhrase export.",
+          "timestamp": "2026-12-21T14:34:57-05:00",
+          "tree_id": "47c3293eb9dadc1dbdeb6024b4e666908fd958e3",
+          "url": "https://github.com/hyperium/hyper/commit/c8161f4358fd8f09949785c93d57fca852491bdf"
+        },
+        "date": 1797881754231,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 44037,
+            "range": "± 9248.59",
             "unit": "ns/iter"
           }
         ]
