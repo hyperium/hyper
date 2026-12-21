@@ -26,7 +26,7 @@ use crate::proto::{BodyLength, MessageHead};
 #[cfg(feature = "server")]
 use crate::rt::Sleep;
 
-const H2_PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+pub(super) const H2_PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
 /// This handles a connection, which will have been established over an
 /// `Read + Write` (like a socket), and will likely include multiple
@@ -209,8 +209,7 @@ where
     }
 
     fn has_h2_prefix(&self) -> bool {
-        let read_buf = self.io.read_buf();
-        read_buf.len() >= 24 && read_buf[..24] == *H2_PREFACE
+        self.io.read_buf().starts_with(H2_PREFACE)
     }
 
     pub(super) fn poll_read_head(
@@ -1349,6 +1348,59 @@ mod tests {
             handle.read(b"/1.1\r\nHost: foo.bar\r\n\r\n");
             assert!(conn.poll_read_head(cx).is_ready());
         });
+    }
+
+    #[cfg(feature = "server")]
+    #[test]
+    fn conn_recognizes_fragmented_h2_preface() {
+        let partial = |prefix: &[u8]| {
+            let (io, mut handle) = tokio_test::io::Builder::new().build_with_handle();
+            let mut conn = Conn::<_, Bytes, ServerTransaction>::new(Compat::new(io));
+            handle.read(prefix);
+            assert!(poll_head(&mut conn).is_pending());
+            assert!(conn.can_read_head());
+            (conn, handle)
+        };
+        let reject = |mut conn| match poll_head(&mut conn) {
+            Poll::Ready(Some(Err(err))) => err,
+            _ => conn.take_error().unwrap_err(),
+        };
+
+        let preface = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".as_slice();
+        for split in 1..preface.len() {
+            let (mut conn, mut handle) = partial(&preface[..split]);
+            handle.read(&preface[split..]);
+            let err = ready(poll_head(&mut conn)).unwrap().unwrap_err();
+            assert!(err.is_parse_version_h2());
+            assert_eq!(conn.into_inner().1, preface);
+        }
+
+        let (conn, mut handle) = partial(b"PRI * HTTP/2.0\r\n\r\nSM");
+        handle.read(b"X");
+        let err = reject(conn);
+        assert!(err.is_parse());
+        assert!(!err.is_parse_version_h2());
+
+        let prefix = b"PRI * HTTP/2.0\r\n";
+        let (conn, handle) = partial(prefix);
+        drop(handle);
+        assert!(reject(conn).is_incomplete_message());
+
+        let (io, mut handle) = tokio_test::io::Builder::new().build_with_handle();
+        let mut conn = Conn::<_, Bytes, ServerTransaction>::new(Compat::new(io));
+        handle.read(prefix);
+        conn.set_http1_max_header_size(prefix.len());
+        assert!(reject(conn).is_parse_too_large());
+    }
+
+    #[cfg(feature = "client")]
+    #[test]
+    fn client_rejects_partial_h2_preface() {
+        let (io, mut handle) = tokio_test::io::Builder::new().build_with_handle();
+        let mut conn = Conn::<_, Bytes, ClientTransaction>::new(Compat::new(io));
+        conn.write_head(MessageHead::default(), None);
+        handle.read(b"PRI * HTTP/2.0\r\n");
+        assert!(ready(poll_head(&mut conn)).unwrap().unwrap_err().is_parse());
     }
 
     #[cfg(feature = "server")]

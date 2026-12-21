@@ -8,6 +8,7 @@ use crate::rt::{Read, ReadBuf, Write};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use futures_core::ready;
 
+use super::conn::H2_PREFACE;
 use super::{Http1Transaction, ParseContext, ParsedMessage};
 use crate::common::buf::BufList;
 
@@ -180,7 +181,7 @@ where
         S: Http1Transaction,
     {
         loop {
-            if let Some(msg) = super::role::parse_headers::<S>(
+            let parsed = super::role::parse_headers::<S>(
                 &mut self.read_buf,
                 self.partial_len,
                 ParseContext {
@@ -196,12 +197,28 @@ where
                     #[cfg(feature = "client")]
                     on_informational: parse_ctx.on_informational,
                 },
-            )? {
+            );
+            if let Ok(Some(msg)) = parsed {
                 debug!("parsed {} headers", msg.head.headers.len());
                 self.partial_len = None;
                 return Poll::Ready(Ok(msg));
             } else {
                 let curr_len = self.read_buf.len();
+                self.partial_len = match parsed {
+                    Ok(_) if curr_len > 0 => {
+                        trace!("partial headers; {} bytes so far", curr_len);
+                        Some(curr_len)
+                    }
+                    Ok(_) => None,
+                    Err(crate::error::Parse::Version)
+                        if S::is_server()
+                            && curr_len < H2_PREFACE.len()
+                            && H2_PREFACE.starts_with(&self.read_buf) =>
+                    {
+                        None
+                    }
+                    Err(err) => return Poll::Ready(Err(err.into())),
+                };
                 if let Some(max_header_size) = parse_ctx.h1_max_header_size {
                     if curr_len >= max_header_size {
                         debug!("max_header_size ({}) reached, closing", max_header_size);
@@ -212,13 +229,6 @@ where
                 if curr_len >= max {
                     debug!("max_buf_size ({}) reached, closing", max);
                     return Poll::Ready(Err(crate::Error::new_too_large()));
-                }
-                if curr_len > 0 {
-                    trace!("partial headers; {} bytes so far", curr_len);
-                    self.partial_len = Some(curr_len);
-                } else {
-                    // 1xx gobled some bytes
-                    self.partial_len = None;
                 }
             }
             if ready!(self.poll_read_from_io(cx)).map_err(crate::Error::new_io)? == 0 {
