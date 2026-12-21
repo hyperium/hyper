@@ -172,8 +172,13 @@ impl Receiver {
             false
         };
         if let Some(item) = state.item.take() {
+            let sender_open = state.sender_open;
             drop(state);
-            self.shared.sender_waker.wake();
+            if let Some(waker) = self.shared.sender_waker.take() {
+                if sender_open {
+                    waker.wake();
+                }
+            }
             return Poll::Ready(Some(item));
         }
         if let Some(err) = state.pending_error.take() {
@@ -272,6 +277,24 @@ mod tests {
 
         assert!(recv(&mut rx).await.is_none());
         assert_eq!(rx.take_trailers().unwrap()["x-trailer"], "value");
+    }
+
+    #[tokio::test]
+    async fn receiving_data_wakes_only_an_open_sender() {
+        let (mut tx, mut rx) = channel(false);
+        let mut sender = tokio_test::task::spawn(());
+
+        tx.try_send_data(Bytes::from_static(b"first")).unwrap();
+        tokio_test::assert_pending!(sender.enter(|cx, _| tx.poll_ready(cx)));
+        assert_eq!(recv(&mut rx).await.unwrap().unwrap(), "first");
+        assert!(sender.is_woken());
+
+        tokio_test::assert_ready_ok!(sender.enter(|cx, _| tx.poll_ready(cx)));
+        tx.try_send_data(Bytes::from_static(b"last")).unwrap();
+        drop(tx);
+        assert_eq!(recv(&mut rx).await.unwrap().unwrap(), "last");
+        assert!(!sender.is_woken());
+        assert_eq!(sender.waker_ref_count(), 1);
     }
 
     #[test]
