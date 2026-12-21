@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797881757669,
+  "lastUpdate": 1797881805037,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -75883,6 +75883,114 @@ window.BENCHMARK_DATA = {
             "name": "http2_parallel_x10_res_1mb",
             "value": 3440042,
             "range": "± 59709.04",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "qingyuehanxi@foxmail.com",
+            "name": "Sif",
+            "username": "qingyuehanxi"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c8161f4358fd8f09949785c93d57fca852491bdf",
+          "message": "test(lib): fix cargo test failures with default features (#4312)\n\nRequire full for h1_flush_before_yield to cover the HTTP/1 server and\nshared test helpers. Gate the ext example on http1 or ffi to match the\nReasonPhrase export.",
+          "timestamp": "2026-12-21T14:34:57-05:00",
+          "tree_id": "47c3293eb9dadc1dbdeb6024b4e666908fd958e3",
+          "url": "https://github.com/hyperium/hyper/commit/c8161f4358fd8f09949785c93d57fca852491bdf"
+        },
+        "date": 1797881800901,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "http1_consecutive_x1_both_100kb",
+            "value": 35223,
+            "range": "± 556.02",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_both_10mb",
+            "value": 3576465,
+            "range": "± 106119.09",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_empty",
+            "value": 9701,
+            "range": "± 129.69",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_req_10b",
+            "value": 10588,
+            "range": "± 269.46",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_empty",
+            "value": 15039,
+            "range": "± 243.79",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_100kb",
+            "value": 44741,
+            "range": "± 719.75",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_10b",
+            "value": 40999470,
+            "range": "± 54014.24",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_empty",
+            "value": 61346,
+            "range": "± 1476.81",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks",
+            "value": 4225343,
+            "range": "± 84920.88",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_adaptive_window",
+            "value": 4206442,
+            "range": "± 62291.56",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_max_window",
+            "value": 4066475,
+            "range": "± 67016.40",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10mb",
+            "value": 33136521,
+            "range": "± 435316.66",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_10mb",
+            "value": 30506258,
+            "range": "± 753491.98",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_1mb",
+            "value": 3146765,
+            "range": "± 54889.46",
             "unit": "ns/iter"
           }
         ]
