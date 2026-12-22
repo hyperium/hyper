@@ -64,6 +64,9 @@ pub(super) enum Kind {
     /// User took too long to send headers.
     #[cfg(all(feature = "http1", feature = "server"))]
     HeaderTimeout,
+    /// User took too long to start sending another request.
+    #[cfg(all(feature = "http1", feature = "server"))]
+    IdleTimeout,
     /// Error while reading a body from connection.
     #[cfg(all(
         any(feature = "client", feature = "server"),
@@ -310,11 +313,13 @@ impl Error {
     /// Returns true if the error was caused by a timeout.
     ///
     /// For HTTP/1 servers, this includes the header read timeout (see
-    /// [`header_read_timeout`](crate::server::conn::http1::Builder::header_read_timeout)).
+    /// [`header_read_timeout`](crate::server::conn::http1::Builder::header_read_timeout))
+    /// and the idle timeout (see
+    /// [`idle_timeout`](crate::server::conn::http1::Builder::idle_timeout)).
     /// It also covers any timeout set via a user-provided timer.
     pub fn is_timeout(&self) -> bool {
         #[cfg(all(feature = "http1", feature = "server"))]
-        if matches!(self.inner.kind, Kind::HeaderTimeout) {
+        if matches!(self.inner.kind, Kind::HeaderTimeout | Kind::IdleTimeout) {
             return true;
         }
         self.find_source::<TimedOut>().is_some()
@@ -437,6 +442,11 @@ impl Error {
         Error::new(Kind::HeaderTimeout)
     }
 
+    #[cfg(all(feature = "http1", feature = "server"))]
+    pub(super) fn new_idle_timeout() -> Error {
+        Error::new(Kind::IdleTimeout)
+    }
+
     #[cfg(feature = "http1")]
     #[cfg(feature = "server")]
     pub(super) fn new_user_unsupported_status_code() -> Error {
@@ -540,6 +550,8 @@ impl Error {
             Kind::Canceled => "operation was canceled",
             #[cfg(all(feature = "http1", feature = "server"))]
             Kind::HeaderTimeout => "read header from client timeout",
+            #[cfg(all(feature = "http1", feature = "server"))]
+            Kind::IdleTimeout => "idle connection timeout",
             #[cfg(all(
                 any(feature = "client", feature = "server"),
                 any(feature = "http1", feature = "http2")
