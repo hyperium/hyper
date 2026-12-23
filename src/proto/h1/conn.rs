@@ -319,6 +319,7 @@ where
                 msg.decode,
                 self.state.h1_max_headers,
                 h1_max_header_size,
+                self.state.h1_parser_config.clone(),
             ));
             wants = wants.add(Wants::EXPECT);
         } else {
@@ -327,6 +328,7 @@ where
                 msg.decode,
                 self.state.h1_max_headers,
                 h1_max_header_size,
+                self.state.h1_parser_config.clone(),
             ));
         }
 
