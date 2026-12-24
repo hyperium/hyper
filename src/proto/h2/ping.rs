@@ -247,7 +247,7 @@ impl Recorder {
         }
     }
 
-    pub(super) fn ensure_not_timed_out(&self) -> crate::Result<()> {
+    pub(crate) fn ensure_not_timed_out(&self) -> crate::Result<()> {
         if let Some(shared) = &self.shared {
             let locked = shared.lock().panic_if_poisoned();
             if locked.is_keep_alive_timed_out {
