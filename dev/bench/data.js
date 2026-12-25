@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797881805037,
+  "lastUpdate": 1798235588414,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15239,6 +15239,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 44037,
             "range": "± 9248.59",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "qingyuehanxi@gmail.com",
+            "name": "Sif",
+            "username": "qingyuehanxi"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d08c097f4f2a386ac2893c9b8c1119b190d332ba",
+          "message": "style(http1): address clippy::must_use_without_reason (#4317)",
+          "timestamp": "2026-12-25T16:52:13-05:00",
+          "tree_id": "3b2ab0f1a8d09d16743d6b1bd166a43c3b05675e",
+          "url": "https://github.com/hyperium/hyper/commit/d08c097f4f2a386ac2893c9b8c1119b190d332ba"
+        },
+        "date": 1798235585515,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 27218,
+            "range": "± 26392.87",
             "unit": "ns/iter"
           }
         ]
