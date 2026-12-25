@@ -114,7 +114,7 @@ impl Wants {
     const EXPECT: Wants = Wants(0b01);
     const UPGRADE: Wants = Wants(0b10);
 
-    #[must_use]
+    #[must_use = "add does not modify the flags in place"]
     fn add(self, other: Wants) -> Wants {
         Wants(self.0 | other.0)
     }
