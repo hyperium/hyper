@@ -851,11 +851,8 @@ where
                             return Poll::Pending;
                         }
                         Poll::Ready(Ok(())) => (),
-                        Poll::Ready(Err(err)) => {
-                            f.cb.send(Err(TrySendError {
-                                error: crate::Error::new_h2(err),
-                                message: None,
-                            }));
+                        Poll::Ready(Err(_)) => {
+                            self.poll_pipe(f, cx);
                             continue;
                         }
                     }
