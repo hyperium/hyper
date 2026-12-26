@@ -502,7 +502,7 @@ where
     ///
     /// The value must be no larger than `u32::MAX`.
     pub fn max_send_buf_size(&mut self, max: usize) -> &mut Self {
-        assert!(max <= u32::MAX as usize);
+        u32::try_from(max).expect("max_send_buf_size must fit in a u32");
         self.h2_builder.max_send_buffer_size = max;
         self
     }
