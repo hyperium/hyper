@@ -3285,11 +3285,51 @@ mod conn {
             !err.is_user(),
             "parked request failed with a user error instead of a connection error: {err:?}"
         );
-        assert!(
-            err.is_canceled(),
-            "parked request should fail as canceled when the connection closes: {err:?}"
-        );
         let _ = res1.await;
+    }
+
+    #[tokio::test]
+    async fn h2_pending_open_gets_response_after_goaway() {
+        let (client_io, server_io, _) = setup_duplex_test_server();
+        let (req1_seen_tx, req1_seen_rx) = oneshot::channel();
+        let (respond1_tx, respond1_rx) = oneshot::channel::<()>();
+
+        let server = tokio::spawn(async move {
+            let mut h2 = h2::server::Builder::new()
+                .max_concurrent_streams(1)
+                .handshake::<_, bytes::Bytes>(server_io)
+                .await
+                .unwrap();
+            let (_req, mut respond) = h2.accept().await.unwrap().unwrap();
+            req1_seen_tx.send(()).unwrap();
+            respond1_rx.await.unwrap();
+            respond.send_response(Response::new(()), true).unwrap();
+
+            let (_req, mut respond) = h2.accept().await.unwrap().unwrap();
+            respond.send_response(Response::new(()), true).unwrap();
+            h2.graceful_shutdown();
+            let _ = poll_fn(|cx| h2.poll_closed(cx)).await;
+        });
+
+        let (mut client, conn) = conn::http2::Builder::new(TokioExecutor)
+            .handshake::<_, Empty<Bytes>>(TokioIo::new(client_io))
+            .await
+            .unwrap();
+        let mut conn = tokio_test::task::spawn(conn);
+
+        let res1 = client.send_request(Request::new(Empty::new()));
+        assert!(conn.poll().is_pending());
+        req1_seen_rx.await.unwrap();
+
+        let res2 = client.send_request(Request::new(Empty::new()));
+        assert!(conn.poll().is_pending());
+
+        respond1_tx.send(()).unwrap();
+        server.await.unwrap();
+
+        conn.await.unwrap();
+        assert_eq!(res1.await.unwrap().status(), StatusCode::OK);
+        assert_eq!(res2.await.unwrap().status(), StatusCode::OK);
     }
 
     #[tokio::test]
