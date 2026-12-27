@@ -61,7 +61,7 @@ fn strip_connection_headers(headers: &mut HeaderMap, kind: MessageKind) {
     if matches!(kind, MessageKind::Request) {
         if headers
             .get(http::header::TE)
-            .map_or(false, |te_header| te_header != "trailers")
+            .is_some_and(|te_header| te_header != "trailers")
         {
             warn!("TE headers not set to \"trailers\" are illegal in HTTP/2 requests");
             headers.remove(http::header::TE);

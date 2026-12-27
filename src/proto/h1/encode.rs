@@ -248,7 +248,10 @@ impl Encoder {
                         dst.buffer(msg);
                         Ok(!self.is_last)
                     }
-                    #[allow(clippy::cast_possible_truncation)]
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        reason = "The remaining length is smaller than the buffer length"
+                    )]
                     Ordering::Greater => {
                         dst.buffer(msg.take(remaining as usize));
                         Ok(!self.is_last)
@@ -381,7 +384,10 @@ impl Buf for ChunkSize {
     }
 
     #[inline]
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "The assertion bounds the count by the chunk size buffer"
+    )]
     fn advance(&mut self, cnt: usize) {
         assert!(cnt <= self.remaining());
         self.pos += cnt as u8; // just asserted cnt fits in u8
@@ -398,7 +404,10 @@ impl fmt::Debug for ChunkSize {
 }
 
 impl fmt::Write for ChunkSize {
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "The string fits in the chunk size buffer"
+    )]
     fn write_str(&mut self, num: &str) -> fmt::Result {
         use std::io::Write;
         (&mut self.bytes[self.len.into()..])

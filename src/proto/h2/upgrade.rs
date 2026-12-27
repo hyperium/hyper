@@ -277,7 +277,7 @@ impl Write for H2Upgraded {
 }
 
 fn io_error(e: crate::Error) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::Other, e)
+    std::io::Error::other(e)
 }
 
 fn h2_to_io_error(e: h2::Error) -> std::io::Error {
@@ -285,6 +285,6 @@ fn h2_to_io_error(e: h2::Error) -> std::io::Error {
         e.into_io()
             .expect("h2 error reported io cause without an underlying io error")
     } else {
-        std::io::Error::new(std::io::ErrorKind::Other, e)
+        std::io::Error::other(e)
     }
 }

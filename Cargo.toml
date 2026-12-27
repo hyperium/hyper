@@ -11,7 +11,7 @@ authors = ["Sean McArthur <sean@seanmonstar.com>"]
 keywords = ["http", "hyper", "hyperium"]
 categories = ["network-programming", "web-programming::http-client", "web-programming::http-server"]
 edition = "2021"
-rust-version = "1.63" # keep in sync with MSRV.md dev doc
+rust-version = "1.100" # keep in sync with MSRV.md dev doc
 
 include = [
   "Cargo.toml",
@@ -37,7 +37,7 @@ httparse = { version = "1.9", optional = true }
 httpdate = { version = "1.0", optional = true }
 itoa = { version = "1", optional = true }
 pin-project-lite = { version = "0.2.4", optional = true }
-smallvec = { version = "1.12", features = ["const_generics", "const_new"], optional = true }
+smallvec = { version = "2.0.0", optional = true }
 tracing = { version = "0.1", default-features = false, features = ["std"], optional = true }
 want = { version = "0.3.2", optional = true }
 

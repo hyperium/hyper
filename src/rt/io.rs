@@ -238,7 +238,7 @@ impl<'data> ReadBuf<'data> {
         let len = raw.len();
         Self {
             // SAFETY: We never de-init the bytes ourselves.
-            raw: unsafe { &mut *(raw as *mut [u8] as *mut [MaybeUninit<u8>]) },
+            raw: unsafe { &mut *(std::ptr::from_mut::<[u8]>(raw) as *mut [MaybeUninit<u8>]) },
             filled: 0,
             init: len,
         }
@@ -425,7 +425,7 @@ impl ReadBufCursor<'_> {
 
         // SAFETY: `MaybeUninit<u8>` has the same memory layout as u8 and we properly initialized
         // the slice above.
-        unsafe { &mut *(slice as *mut [MaybeUninit<u8>] as *mut [u8]) }
+        unsafe { &mut *(std::ptr::from_mut::<[MaybeUninit<u8>]>(slice) as *mut [u8]) }
     }
 }
 

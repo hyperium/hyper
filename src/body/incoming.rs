@@ -97,7 +97,19 @@ impl Incoming {
         Incoming { kind }
     }
 
-    #[allow(dead_code)]
+    #[cfg_attr(
+        not(any(
+            test,
+            all(
+                any(feature = "client", feature = "server"),
+                any(feature = "http1", feature = "http2")
+            )
+        )),
+        expect(
+            dead_code,
+            reason = "Empty bodies are constructed by the protocol implementations"
+        )
+    )]
     pub(crate) fn empty() -> Incoming {
         Incoming::new(Kind::Empty)
     }

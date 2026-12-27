@@ -516,10 +516,9 @@ where
         debug_assert!(!self.state.is_read_closed());
 
         let result = ready!(self.io.poll_read_from_io(cx));
-        Poll::Ready(result.map_err(|e| {
-            trace!(error = %e, "force_io_read; io error");
+        Poll::Ready(result.inspect_err(|_e| {
+            trace!(error = %_e, "force_io_read; io error");
             self.state.close();
-            e
         }))
     }
 
@@ -813,9 +812,8 @@ where
     pub(crate) fn end_body(&mut self) -> crate::Result<()> {
         debug_assert!(self.can_write_body());
 
-        let encoder = match &mut self.state.writing {
-            Writing::Body(enc) => enc,
-            _ => return Ok(()),
+        let Writing::Body(encoder) = &mut self.state.writing else {
+            return Ok(());
         };
 
         // end of stream, that means we should try to eof

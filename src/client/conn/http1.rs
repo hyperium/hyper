@@ -101,7 +101,10 @@ where
     /// # Errors
     ///
     /// Returns an error if the connection encounters an error while being polled to completion.
-    #[allow(clippy::missing_panics_doc)]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "The connection is only taken when polling completes"
+    )]
     pub async fn without_shutdown(self) -> crate::Result<Parts<T>> {
         let mut conn = Some(self);
         crate::common::future::poll_fn(move |cx| -> Poll<crate::Result<Parts<T>>> {
@@ -257,7 +260,10 @@ where
     ///
     /// If there was an error before trying to serialize the request to the
     /// connection, the message will be returned as part of this error.
-    #[allow(clippy::result_large_err)]
+    #[expect(
+        clippy::result_large_err,
+        reason = "Return the original request on failure"
+    )]
     pub fn try_send_request(
         &mut self,
         req: Request<B>,
@@ -641,7 +647,10 @@ mod upgrades {
     //
     // This type is unnameable outside the crate.
     #[must_use = "futures do nothing unless polled"]
-    #[allow(missing_debug_implementations)]
+    #[expect(
+        missing_debug_implementations,
+        reason = "The connection contains user-provided IO"
+    )]
     pub struct UpgradeableConnection<T, B>
     where
         T: Read + Write + Unpin + Send + 'static,

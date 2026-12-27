@@ -98,7 +98,13 @@ pub(super) enum Parse {
     #[cfg(feature = "http1")]
     Header(Header),
     #[cfg(any(feature = "http1", feature = "http2"))]
-    #[cfg_attr(feature = "http2", allow(unused))]
+    #[cfg_attr(
+        all(
+            feature = "http2",
+            not(any(feature = "http1", feature = "client", feature = "server"))
+        ),
+        expect(dead_code, reason = "No protocol implementation is enabled")
+    )]
     TooLarge,
     Status,
     #[cfg(all(any(feature = "client", feature = "server"), feature = "http1"))]

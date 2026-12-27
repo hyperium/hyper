@@ -275,9 +275,8 @@ where
     T: Read + Write + Unpin,
     B: bytes::Buf,
 {
-    let wnd = match *pending_window_size {
-        Some(wnd) => wnd,
-        None => return false,
+    let Some(wnd) = *pending_window_size else {
+        return false;
     };
     match conn.get_mut().set_initial_window_size(wnd) {
         Ok(()) => {
@@ -673,7 +672,7 @@ where
                     headers::content_length_parse_all(res.headers())
                 };
                 if let (Some(mut send_stream), StatusCode::OK) = (send_stream, res.status()) {
-                    if content_length.map_or(false, |len| len != 0) {
+                    if content_length.is_some_and(|len| len != 0) {
                         warn!("h2 connect response with non-zero body not supported");
 
                         send_stream.send_reset(h2::Reason::INTERNAL_ERROR);
@@ -805,7 +804,7 @@ where
 
                     if is_connect
                         && headers::content_length_parse_all(req.headers())
-                            .map_or(false, |len| len != 0)
+                            .is_some_and(|len| len != 0)
                     {
                         debug!("h2 connect request with non-zero body not supported");
                         cb.send(Err(TrySendError {
@@ -868,10 +867,6 @@ where
                 }
 
                 Poll::Pending => match ready!(Pin::new(&mut self.conn_eof).poll(cx)) {
-                    // As of Rust 1.82, this pattern is no longer needed, and emits a warning.
-                    // But we cannot remove it as long as MSRV is less than that.
-                    #[allow(unused)]
-                    Ok(never) => match never {},
                     Err(_conn_is_eof) => {
                         trace!("connection task is closed, closing dispatch task");
                         return Poll::Ready(Ok(Dispatched::Shutdown));

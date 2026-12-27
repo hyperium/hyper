@@ -1,6 +1,6 @@
 // For completeness, wrappers around all of tracing's public logging and span macros are provided,
 // even if they are not used at the present time.
-#![allow(unused_macros)]
+#![allow(unused_macros, reason = "Wrappers cover the full tracing API")]
 
 #[cfg(all(not(hyper_unstable_tracing), feature = "tracing"))]
 compile_error!(
@@ -21,10 +21,11 @@ compile_error!(
 //
 //  This ZST (zero sized type) marker only exists when the tracing flag is not
 //  active.
-#[cfg(not(feature = "tracing"))]
-//  This module allows `unused_macros`. Similarly, we allow dead code in case
-//  none of the macros exported by this module are used elsewhere.
-#[allow(dead_code)]
+#[cfg(all(
+    not(feature = "tracing"),
+    feature = "http1",
+    any(feature = "client", feature = "server")
+))]
 //  This type is marked as a `#[must_use]` type not for its own semantic
 //  constraints, but to enforce consistency with code paths associated with
 //  the `tracing` feature flag.

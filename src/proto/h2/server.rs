@@ -94,8 +94,6 @@ pin_project! {
     }
 }
 
-//#[expect(clippy::large_enum_variant, reason = "the whole future is boxed")]
-#[allow(clippy::large_enum_variant)]
 enum State<T, B>
 where
     B: Body,
@@ -286,7 +284,7 @@ where
                                 None,
                             )
                         } else {
-                            if content_length.map_or(false, |len| len != 0) {
+                            if content_length.is_some_and(|len| len != 0) {
                                 warn!("h2 connect request with non-zero body not supported");
                                 respond.send_reset(h2::Reason::INTERNAL_ERROR);
                                 continue;
@@ -487,7 +485,7 @@ where
                     if let Some(connect_parts) = connect_parts.take() {
                         if res.status().is_success() {
                             if headers::content_length_parse_all(res.headers())
-                                .map_or(false, |len| len != 0)
+                                .is_some_and(|len| len != 0)
                             {
                                 warn!("h2 successful response to CONNECT request with body not supported");
                                 me.reply.send_reset(h2::Reason::INTERNAL_ERROR);

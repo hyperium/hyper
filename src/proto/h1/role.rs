@@ -11,7 +11,7 @@ use http::header::Entry;
 use http::header::ValueIter;
 use http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use http::{Method, StatusCode, Version};
-use smallvec::{smallvec, smallvec_inline, SmallVec};
+use smallvec::SmallVec;
 
 use crate::body::DecodedLength;
 #[cfg(feature = "server")]
@@ -29,9 +29,22 @@ use crate::proto::RequestHead;
 use crate::proto::{BodyLength, MessageHead, RequestLine};
 
 pub(crate) const DEFAULT_MAX_HEADERS: usize = 100;
+
 const AVERAGE_HEADER_SIZE: usize = 30; // totally scientific
 #[cfg(feature = "server")]
 const MAX_URI_LEN: usize = (u16::MAX - 1) as usize;
+
+#[inline]
+fn header_slots<T>(limit: Option<usize>) -> SmallVec<MaybeUninit<T>, DEFAULT_MAX_HEADERS> {
+    match limit {
+        None => SmallVec::inline([const { MaybeUninit::uninit() }; DEFAULT_MAX_HEADERS]),
+        Some(cap) => {
+            let mut slots = SmallVec::with_capacity(cap);
+            slots.resize_with(cap, MaybeUninit::uninit);
+            slots
+        }
+    }
+}
 
 macro_rules! header_name {
     ($bytes:expr) => {{
@@ -159,17 +172,9 @@ impl Http1Transaction for Server {
         // but we *never* read any of it until after httparse has assigned
         // values into it. By not zeroing out the stack memory, this saves
         // a good ~5% on pipeline benchmarks.
-        let mut headers_indices: SmallVec<[MaybeUninit<HeaderIndices>; DEFAULT_MAX_HEADERS]> =
-            match ctx.h1_max_headers {
-                Some(cap) => smallvec![MaybeUninit::uninit(); cap],
-                None => smallvec_inline![MaybeUninit::uninit(); DEFAULT_MAX_HEADERS],
-            };
+        let mut headers_indices = header_slots(ctx.h1_max_headers);
         {
-            let mut headers: SmallVec<[MaybeUninit<httparse::Header<'_>>; DEFAULT_MAX_HEADERS]> =
-                match ctx.h1_max_headers {
-                    Some(cap) => smallvec![MaybeUninit::uninit(); cap],
-                    None => smallvec_inline![MaybeUninit::uninit(); DEFAULT_MAX_HEADERS],
-                };
+            let mut headers = header_slots(ctx.h1_max_headers);
             trace!(bytes = buf.len(), "Request.parse");
             let mut req = httparse::Request::new(&mut []);
             let bytes = buf.as_ref();
@@ -441,7 +446,7 @@ impl Http1Transaction for Server {
                     debug!("response with HTTP2 version coerced to HTTP/1.1");
                     extend(dst, b"HTTP/1.1 ");
                 }
-                #[allow(clippy::panic)]
+                #[expect(clippy::panic, reason = "Unexpected response version")]
                 other => panic!("unexpected response version: {other:?}"),
             }
 
@@ -644,7 +649,7 @@ impl Server {
                     current,
                     title_case_headers,
                 } = self;
-                if current.as_ref().map_or(true, |(last, _)| last != name) {
+                if current.as_ref().is_none_or(|(last, _)| last != name) {
                     *current = None;
                 }
                 let (_, values) =
@@ -1050,18 +1055,9 @@ impl Http1Transaction for Client {
 
         // Loop to skip information status code headers (100 Continue, etc).
         loop {
-            let mut headers_indices: SmallVec<[MaybeUninit<HeaderIndices>; DEFAULT_MAX_HEADERS]> =
-                match ctx.h1_max_headers {
-                    Some(cap) => smallvec![MaybeUninit::uninit(); cap],
-                    None => smallvec_inline![MaybeUninit::uninit(); DEFAULT_MAX_HEADERS],
-                };
+            let mut headers_indices = header_slots(ctx.h1_max_headers);
             let (len, status, reason, version, headers_len) = {
-                let mut headers: SmallVec<
-                    [MaybeUninit<httparse::Header<'_>>; DEFAULT_MAX_HEADERS],
-                > = match ctx.h1_max_headers {
-                    Some(cap) => smallvec![MaybeUninit::uninit(); cap],
-                    None => smallvec_inline![MaybeUninit::uninit(); DEFAULT_MAX_HEADERS],
-                };
+                let mut headers = header_slots(ctx.h1_max_headers);
                 trace!(bytes = buf.len(), "Response.parse");
                 let mut res = httparse::Response::new(&mut []);
                 let bytes = buf.as_ref();
@@ -1256,7 +1252,7 @@ impl Http1Transaction for Client {
                 debug!("request with HTTP2 version coerced to HTTP/1.1");
                 extend(dst, b"HTTP/1.1");
             }
-            #[allow(clippy::panic)]
+            #[expect(clippy::panic, reason = "Unexpected request version")]
             other => panic!("unexpected request version: {other:?}"),
         }
         extend(dst, b"\r\n");
@@ -1359,9 +1355,7 @@ impl Client {
         }
     }
     fn set_length(head: &mut RequestHead, body: Option<BodyLength>) -> Encoder {
-        let body = if let Some(body) = body {
-            body
-        } else {
+        let Some(body) = body else {
             head.headers.remove(header::TRANSFER_ENCODING);
             return Encoder::length(0);
         };
@@ -1486,9 +1480,7 @@ impl Client {
         // User didn't set transfer-encoding, AND we know body length,
         // so we can just set the Content-Length automatically.
 
-        let len = if let BodyLength::Known(len) = body {
-            len
-        } else {
+        let BodyLength::Known(len) = body else {
             unreachable!("BodyLength::Unknown would set chunked");
         };
 
@@ -1511,9 +1503,8 @@ impl Client {
         let buf = &mut all[idx.value.0..idx.value.1];
 
         // look for a newline, otherwise bail out
-        let first_nl = match buf.iter().position(|b| *b == b'\n') {
-            Some(i) => i,
-            None => return,
+        let Some(first_nl) = buf.iter().position(|b| *b == b'\n') else {
+            return;
         };
 
         // not on standard slices because whatever, sigh
@@ -3295,6 +3286,10 @@ mod tests {
         //
         parse(Some(0), 1, false);
         parse(Some(0), 100, false);
+
+        // A custom limit below the inline capacity must still be enforced.
+        parse(Some(10), 10, true);
+        parse(Some(10), 11, false);
 
         // max_headers is 200
         //

@@ -128,7 +128,7 @@ impl dyn Sleep {
             unsafe {
                 let inner = Pin::into_inner_unchecked(self);
                 Some(Pin::new_unchecked(
-                    &mut *(&mut *inner as *mut dyn Sleep).cast(),
+                    &mut *std::ptr::from_mut::<dyn Sleep>(&mut *inner).cast(),
                 ))
             }
         } else {
@@ -138,6 +138,6 @@ impl dyn Sleep {
 }
 
 mod private {
-    #![allow(missing_debug_implementations)]
+    #[derive(Debug)]
     pub struct Sealed;
 }
