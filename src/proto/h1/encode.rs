@@ -248,10 +248,7 @@ impl Encoder {
                         dst.buffer(msg);
                         Ok(!self.is_last)
                     }
-                    #[expect(
-                        clippy::cast_possible_truncation,
-                        reason = "The remaining length is smaller than the buffer length"
-                    )]
+                    #[expect(clippy::cast_possible_truncation, reason = "remaining < len as u64")]
                     Ordering::Greater => {
                         dst.buffer(msg.take(remaining as usize));
                         Ok(!self.is_last)
@@ -386,11 +383,11 @@ impl Buf for ChunkSize {
     #[inline]
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "The assertion bounds the count by the chunk size buffer"
+        reason = "just asserted cnt fits in u8"
     )]
     fn advance(&mut self, cnt: usize) {
         assert!(cnt <= self.remaining());
-        self.pos += cnt as u8; // just asserted cnt fits in u8
+        self.pos += cnt as u8;
     }
 }
 
@@ -406,7 +403,7 @@ impl fmt::Debug for ChunkSize {
 impl fmt::Write for ChunkSize {
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "The string fits in the chunk size buffer"
+        reason = "safe because bytes is never bigger than 255"
     )]
     fn write_str(&mut self, num: &str) -> fmt::Result {
         use std::io::Write;
@@ -414,7 +411,7 @@ impl fmt::Write for ChunkSize {
             .write_all(num.as_bytes())
             .expect("&mut [u8].write() cannot error");
         debug_assert!(u8::try_from(num.len()).is_ok());
-        self.len += num.len() as u8; // safe because bytes is never bigger than 255
+        self.len += num.len() as u8;
         Ok(())
     }
 }

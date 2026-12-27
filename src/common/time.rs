@@ -33,7 +33,7 @@ impl Time {
     #[cfg(all(any(feature = "client", feature = "server"), feature = "http2"))]
     pub(crate) fn sleep(&self, duration: Duration) -> Pin<Box<dyn Sleep>> {
         match &self {
-            #[expect(clippy::panic, reason = "Timeouts require a timer")]
+            #[expect(clippy::panic, reason = "You must supply a timer.")]
             Time::Empty => {
                 panic!("You must supply a timer.")
             }
@@ -44,7 +44,7 @@ impl Time {
     #[cfg(all(feature = "server", feature = "http1"))]
     pub(crate) fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn Sleep>> {
         match &self {
-            #[expect(clippy::panic, reason = "Timeouts require a timer")]
+            #[expect(clippy::panic, reason = "You must supply a timer.")]
             Time::Empty => {
                 panic!("You must supply a timer.")
             }
@@ -61,7 +61,7 @@ impl Time {
 
     pub(crate) fn reset(&self, sleep: &mut Pin<Box<dyn Sleep>>, new_deadline: Instant) {
         match &self {
-            #[expect(clippy::panic, reason = "Timeouts require a timer")]
+            #[expect(clippy::panic, reason = "You must supply a timer.")]
             Time::Empty => {
                 panic!("You must supply a timer.")
             }
@@ -80,7 +80,7 @@ impl Time {
                 Time::Timer(..) => Some(dur),
             },
             Dur::Configured(Some(dur)) => match self {
-                #[expect(clippy::panic, reason = "Timeouts require a timer")]
+                #[expect(clippy::panic, reason = "You must supply a timer.")]
                 Time::Empty => panic!("timeout `{name}` set, but no timer set"),
                 Time::Timer(..) => Some(dur),
             },

@@ -103,7 +103,7 @@ where
     /// Returns an error if the connection encounters an error while being polled to completion.
     #[expect(
         clippy::missing_panics_doc,
-        reason = "The connection is only taken when polling completes"
+        reason = "client connection polled after completion"
     )]
     pub async fn without_shutdown(self) -> crate::Result<Parts<T>> {
         let mut conn = Some(self);
@@ -262,7 +262,7 @@ where
     /// connection, the message will be returned as part of this error.
     #[expect(
         clippy::result_large_err,
-        reason = "Return the original request on failure"
+        reason = "the message will be returned as part of this error."
     )]
     pub fn try_send_request(
         &mut self,
@@ -649,7 +649,7 @@ mod upgrades {
     #[must_use = "futures do nothing unless polled"]
     #[expect(
         missing_debug_implementations,
-        reason = "The connection contains user-provided IO"
+        reason = "This type is unnameable outside the crate."
     )]
     pub struct UpgradeableConnection<T, B>
     where

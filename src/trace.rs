@@ -1,6 +1,7 @@
-// For completeness, wrappers around all of tracing's public logging and span macros are provided,
-// even if they are not used at the present time.
-#![allow(unused_macros, reason = "Wrappers cover the full tracing API")]
+#![allow(
+    unused_macros,
+    reason = "For completeness, wrappers around all of tracing's public logging and span macros are provided, even if they are not used at the present time."
+)]
 
 #[cfg(all(not(hyper_unstable_tracing), feature = "tracing"))]
 compile_error!(

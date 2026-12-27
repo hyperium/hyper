@@ -181,7 +181,7 @@ where
     /// This errors if the underlying connection protocol is not HTTP/1.
     #[expect(
         clippy::missing_panics_doc,
-        reason = "The connection is only taken when polling completes"
+        reason = "server connection polled after completion"
     )]
     pub fn without_shutdown(self) -> impl Future<Output = crate::Result<Parts<I, S>>> {
         let mut zelf = Some(self);
@@ -529,7 +529,7 @@ impl Builder {
 #[must_use = "futures do nothing unless polled"]
 #[expect(
     missing_debug_implementations,
-    reason = "The connection contains user-provided IO"
+    reason = "#[derive(Debug)] => T: Debug, S: Debug"
 )]
 pub struct UpgradeableConnection<T, S>
 where

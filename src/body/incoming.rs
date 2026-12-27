@@ -107,7 +107,7 @@ impl Incoming {
         )),
         expect(
             dead_code,
-            reason = "Empty bodies are constructed by the protocol implementations"
+            reason = "Incoming::empty() => test || ((client || server) && (http1 || http2))"
         )
     )]
     pub(crate) fn empty() -> Incoming {

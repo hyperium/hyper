@@ -191,7 +191,7 @@ where
     /// connection, the message will be returned as part of this error.
     #[expect(
         clippy::result_large_err,
-        reason = "Return the original request on failure"
+        reason = "the message will be returned as part of this error."
     )]
     pub fn try_send_request(
         &mut self,

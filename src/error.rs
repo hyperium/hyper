@@ -103,7 +103,7 @@ pub(super) enum Parse {
             feature = "http2",
             not(any(feature = "http1", feature = "client", feature = "server"))
         ),
-        expect(dead_code, reason = "No protocol implementation is enabled")
+        expect(dead_code, reason = "http2 && !(http1 || client || server)")
     )]
     TooLarge,
     Status,

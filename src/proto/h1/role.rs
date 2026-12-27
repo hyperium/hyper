@@ -446,7 +446,7 @@ impl Http1Transaction for Server {
                     debug!("response with HTTP2 version coerced to HTTP/1.1");
                     extend(dst, b"HTTP/1.1 ");
                 }
-                #[expect(clippy::panic, reason = "Unexpected response version")]
+                #[expect(clippy::panic, reason = "unexpected response version")]
                 other => panic!("unexpected response version: {other:?}"),
             }
 
@@ -1252,7 +1252,7 @@ impl Http1Transaction for Client {
                 debug!("request with HTTP2 version coerced to HTTP/1.1");
                 extend(dst, b"HTTP/1.1");
             }
-            #[expect(clippy::panic, reason = "Unexpected request version")]
+            #[expect(clippy::panic, reason = "unexpected request version")]
             other => panic!("unexpected request version: {other:?}"),
         }
         extend(dst, b"\r\n");
@@ -3287,7 +3287,6 @@ mod tests {
         parse(Some(0), 1, false);
         parse(Some(0), 100, false);
 
-        // A custom limit below the inline capacity must still be enforced.
         parse(Some(10), 10, true);
         parse(Some(10), 11, false);
 

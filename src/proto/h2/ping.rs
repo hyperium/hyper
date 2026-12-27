@@ -389,12 +389,10 @@ impl Bdp {
             self.max_bandwidth = bw;
         }
 
-        // if the current `bytes` sample is at least 2/3 the previous
-        // bdp, increase to double the current sample.
         #[expect(
             clippy::integer_division_remainder_used,
             clippy::integer_division,
-            reason = "Round the two-thirds threshold down to whole bytes"
+            reason = "if the current `bytes` sample is at least 2/3 the previous bdp, increase to double the current sample."
         )]
         if bytes >= self.bdp as usize * 2 / 3 {
             self.bdp =

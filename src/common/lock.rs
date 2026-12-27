@@ -4,7 +4,7 @@ pub(crate) trait LockResultExt<T> {
     fn panic_if_poisoned(self) -> T;
 }
 
-#[expect(clippy::panic, reason = "Poisoning invalidates the protected state")]
+#[expect(clippy::panic, reason = "lock poisoned by panic")]
 impl<T> LockResultExt<T> for LockResult<T> {
     #[track_caller]
     fn panic_if_poisoned(self) -> T {
