@@ -312,6 +312,7 @@ impl Opts {
         let mut client = rt.block_on(async {
             if self.http2 {
                 let tcp = tokio::net::TcpStream::connect(&addr).await.unwrap();
+                tcp.set_nodelay(true).unwrap();
                 let io = support::TokioIo::new(tcp);
                 let (tx, conn) = hyper::client::conn::http2::Builder::new(support::TokioExecutor)
                     .initial_stream_window_size(self.http2_stream_window)
@@ -411,6 +412,9 @@ fn spawn_server(rt: &tokio::runtime::Runtime, opts: &Opts) -> SocketAddr {
     rt.spawn(async move {
         let _ = &opts;
         while let Ok((sock, _)) = listener.accept().await {
+            if opts.http2 {
+                sock.set_nodelay(true).unwrap();
+            }
             let io = support::TokioIo::new(sock);
             if opts.http2 {
                 tokio::spawn(
