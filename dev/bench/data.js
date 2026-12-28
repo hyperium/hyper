@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798462118518,
+  "lastUpdate": 1798462164634,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -76159,6 +76159,114 @@ window.BENCHMARK_DATA = {
             "name": "http2_parallel_x10_res_1mb",
             "value": 3154763,
             "range": "± 86941.91",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "qingyuehanxi@gmail.com",
+            "name": "Sif",
+            "username": "qingyuehanxi"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0f74b6133bde007bc91d3b134b45d026ca7cadaf",
+          "message": "test(benches): enable TCP_NODELAY for HTTP/2 benchmarks (#4321)\n\nEnable TCP_NODELAY on both the client and server to reduce the impact\nof Nagle's algorithm on benchmark results.\n\nRefs: #3572",
+          "timestamp": "2026-12-28T07:47:36-05:00",
+          "tree_id": "39f7b244f549fdeeb6bdea0fa4bd6ffbeb4a3ed7",
+          "url": "https://github.com/hyperium/hyper/commit/0f74b6133bde007bc91d3b134b45d026ca7cadaf"
+        },
+        "date": 1798462161170,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "http1_consecutive_x1_both_100kb",
+            "value": 65998,
+            "range": "± 2597.49",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_both_10mb",
+            "value": 3953767,
+            "range": "± 207438.89",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_empty",
+            "value": 19892,
+            "range": "± 550.88",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http1_consecutive_x1_req_10b",
+            "value": 21253,
+            "range": "± 6500.13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_empty",
+            "value": 29541,
+            "range": "± 629.86",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_100kb",
+            "value": 121072,
+            "range": "± 6064.09",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_consecutive_x1_req_10b",
+            "value": 45919,
+            "range": "± 1310.10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_empty",
+            "value": 75614,
+            "range": "± 6014.49",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks",
+            "value": 11272686,
+            "range": "± 148810.40",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_adaptive_window",
+            "value": 11317135,
+            "range": "± 291297.47",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10kb_100_chunks_max_window",
+            "value": 11014964,
+            "range": "± 321842.97",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_req_10mb",
+            "value": 48468971,
+            "range": "± 570550.68",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_10mb",
+            "value": 49364033,
+            "range": "± 689073.06",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "http2_parallel_x10_res_1mb",
+            "value": 5111592,
+            "range": "± 110680.79",
             "unit": "ns/iter"
           }
         ]
