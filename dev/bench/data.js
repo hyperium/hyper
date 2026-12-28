@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798235650173,
+  "lastUpdate": 1798462118518,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15269,6 +15269,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 27218,
             "range": "± 26392.87",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "qingyuehanxi@gmail.com",
+            "name": "Sif",
+            "username": "qingyuehanxi"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0f74b6133bde007bc91d3b134b45d026ca7cadaf",
+          "message": "test(benches): enable TCP_NODELAY for HTTP/2 benchmarks (#4321)\n\nEnable TCP_NODELAY on both the client and server to reduce the impact\nof Nagle's algorithm on benchmark results.\n\nRefs: #3572",
+          "timestamp": "2026-12-28T07:47:36-05:00",
+          "tree_id": "39f7b244f549fdeeb6bdea0fa4bd6ffbeb4a3ed7",
+          "url": "https://github.com/hyperium/hyper/commit/0f74b6133bde007bc91d3b134b45d026ca7cadaf"
+        },
+        "date": 1798462115140,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 44979,
+            "range": "± 8534.50",
             "unit": "ns/iter"
           }
         ]
