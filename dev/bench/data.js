@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798462164634,
+  "lastUpdate": 1798550577837,
   "repoUrl": "https://github.com/hyperium/hyper",
   "entries": {
     "pipeline": [
@@ -15299,6 +15299,36 @@ window.BENCHMARK_DATA = {
             "name": "hello_world_16",
             "value": 44979,
             "range": "± 8534.50",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "sean@seanmonstar.com",
+            "name": "Sean McArthur",
+            "username": "seanmonstar"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "600df4ee23e7a387ca9e7ef45bfe63c2fd2761a4",
+          "message": "docs(contrib): clarify scope, severity, reproducers in SECURITY (#4323)",
+          "timestamp": "2026-12-29T08:22:09-05:00",
+          "tree_id": "e90dcf68e89f3fa38d6d0b1aee51859aa47eace3",
+          "url": "https://github.com/hyperium/hyper/commit/600df4ee23e7a387ca9e7ef45bfe63c2fd2761a4"
+        },
+        "date": 1798550574812,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "hello_world_16",
+            "value": 30264,
+            "range": "± 3886.22",
             "unit": "ns/iter"
           }
         ]
