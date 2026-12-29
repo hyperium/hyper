@@ -2572,6 +2572,164 @@ mod conn {
         drop(conn);
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn http2_goaway_after_send_request_keeps_stream() {
+        use std::task::{Wake, Waker};
+
+        const SETTINGS_AND_ACK: &[u8] = b"\0\0\0\x04\0\0\0\0\0\0\0\0\x04\x01\0\0\0\0";
+        const GOAWAY_LAST_STREAM_1: &[u8] = b"\0\0\x08\x07\0\0\0\0\0\0\0\0\x01\0\0\0\0";
+        const STREAM_1_STATUS_200: &[u8] = b"\0\0\x01\x01\x05\0\0\0\x01\x88";
+        const HEADERS_FRAME: u8 = 1;
+
+        const CONNECTING: usize = 0;
+        const WAITING_FOR_REQUEST: usize = 1;
+        const REQUEST_QUEUED: usize = 2;
+        const GOAWAY_READ: usize = 3;
+
+        #[derive(Clone)]
+        struct Gate {
+            state: Arc<AtomicUsize>,
+            delay: usize,
+        }
+
+        impl Gate {
+            fn wait_for(&self, state: usize) {
+                while self.state.load(Ordering::SeqCst) != state {
+                    thread::yield_now();
+                }
+            }
+        }
+
+        struct GateWaker {
+            gate: Gate,
+            inner: Waker,
+        }
+
+        impl Wake for GateWaker {
+            fn wake(self: Arc<Self>) {
+                let queued = self.gate.state.compare_exchange(
+                    WAITING_FOR_REQUEST,
+                    REQUEST_QUEUED,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                );
+                if queued.is_ok() {
+                    self.gate.wait_for(GOAWAY_READ);
+                    for _ in 0..self.gate.delay {
+                        std::hint::spin_loop();
+                    }
+                }
+                self.inner.wake_by_ref();
+            }
+        }
+
+        #[derive(Clone)]
+        struct GateExecutor(Gate);
+
+        impl<F> hyper::rt::Executor<F> for GateExecutor
+        where
+            F: std::future::Future<Output = ()> + Send + 'static,
+        {
+            fn execute(&self, future: F) {
+                let gate = self.0.clone();
+                let mut future = Box::pin(future);
+                tokio::spawn(poll_fn(move |cx| {
+                    let waker = Waker::from(Arc::new(GateWaker {
+                        gate: gate.clone(),
+                        inner: cx.waker().clone(),
+                    }));
+                    future.as_mut().poll(&mut Context::from_waker(&waker))
+                }));
+            }
+        }
+
+        struct GoAwayIo {
+            gate: Gate,
+            reads: usize,
+            waiting_tx: Option<oneshot::Sender<()>>,
+            got_headers: bool,
+        }
+
+        impl hyper::rt::Read for GoAwayIo {
+            fn poll_read(
+                mut self: Pin<&mut Self>,
+                cx: &mut Context<'_>,
+                mut buf: hyper::rt::ReadBufCursor<'_>,
+            ) -> Poll<io::Result<()>> {
+                self.reads += 1;
+                match self.reads {
+                    1 => buf.put_slice(SETTINGS_AND_ACK),
+                    2 => {
+                        cx.waker().wake_by_ref();
+                        return Poll::Pending;
+                    }
+                    3 => {
+                        self.gate.state.store(WAITING_FOR_REQUEST, Ordering::SeqCst);
+                        let _ = self.waiting_tx.take().unwrap().send(());
+                        self.gate.wait_for(REQUEST_QUEUED);
+                        self.gate.state.store(GOAWAY_READ, Ordering::SeqCst);
+                        buf.put_slice(GOAWAY_LAST_STREAM_1);
+                    }
+                    _ if self.got_headers => {
+                        self.got_headers = false;
+                        buf.put_slice(STREAM_1_STATUS_200);
+                    }
+                    _ => return Poll::Pending,
+                }
+                Poll::Ready(Ok(()))
+            }
+        }
+
+        impl hyper::rt::Write for GoAwayIo {
+            fn poll_write(
+                mut self: Pin<&mut Self>,
+                cx: &mut Context<'_>,
+                buf: &[u8],
+            ) -> Poll<io::Result<usize>> {
+                if self.reads >= 3 && buf.get(3) == Some(&HEADERS_FRAME) {
+                    self.got_headers = true;
+                    cx.waker().wake_by_ref();
+                }
+                Poll::Ready(Ok(buf.len()))
+            }
+
+            fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+
+            fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+
+        for attempt in 0..2_000 {
+            let gate = Gate {
+                state: Arc::new(AtomicUsize::new(CONNECTING)),
+                delay: attempt % 100,
+            };
+            let (waiting_tx, waiting_rx) = oneshot::channel();
+            let io = GoAwayIo {
+                gate: gate.clone(),
+                reads: 0,
+                waiting_tx: Some(waiting_tx),
+                got_headers: false,
+            };
+            let (mut client, conn) = conn::http2::Builder::new(GateExecutor(gate))
+                .handshake::<_, Empty<Bytes>>(io)
+                .await
+                .unwrap();
+            waiting_rx.await.unwrap();
+
+            tokio::spawn(conn);
+            let response = client.send_request(Request::new(Empty::new()));
+            let response = tokio::time::timeout(Duration::from_secs(5), response)
+                .await
+                .expect("response in time")
+                .unwrap_or_else(|err| panic!("attempt {attempt}: {err:?}"));
+            assert_eq!(response.status(), StatusCode::OK);
+        }
+    }
+
     #[tokio::test]
     async fn http2_detect_conn_eof() {
         use futures_util::future;
