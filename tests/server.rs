@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use futures_channel::oneshot;
@@ -1627,7 +1627,7 @@ async fn header_read_timeout_starts_immediately() {
         .timer(TokioTimer)
         .header_read_timeout(Duration::from_secs(2))
         .serve_connection(socket, unreachable_service());
-    assert!(conn.await.unwrap_err().is_timeout());
+    assert_header_timeout(&conn.await.unwrap_err());
 }
 
 #[tokio::test]
@@ -1703,11 +1703,11 @@ async fn header_read_timeout_slow_writes_multiple_requests() {
                 future::ready(Ok::<_, hyper::Error>(res))
             }),
         );
-    assert!(conn.without_shutdown().await.unwrap_err().is_timeout());
+    assert_header_timeout(&conn.without_shutdown().await.unwrap_err());
 }
 
 #[tokio::test]
-async fn header_read_timeout_as_idle_timeout() {
+async fn idle_timeout_between_requests() {
     let (listener, addr) = setup_tcp_listener();
 
     thread::spawn(move || {
@@ -1736,7 +1736,7 @@ async fn header_read_timeout_as_idle_timeout() {
     let socket = TokioIo::new(socket);
     let conn = http1::Builder::new()
         .timer(TokioTimer)
-        .header_read_timeout(Duration::from_secs(3))
+        .idle_timeout(Duration::from_secs(3))
         .serve_connection(
             socket,
             service_fn(|_| {
@@ -1747,7 +1747,140 @@ async fn header_read_timeout_as_idle_timeout() {
                 future::ready(Ok::<_, hyper::Error>(res))
             }),
         );
-    assert!(conn.without_shutdown().await.unwrap_err().is_timeout());
+    assert_idle_timeout(&conn.without_shutdown().await.unwrap_err());
+}
+
+#[tokio::test]
+async fn header_read_timeout_covers_wait_for_first_request() {
+    let (listener, addr) = setup_tcp_listener();
+
+    thread::spawn(move || {
+        let mut tcp = connect(&addr);
+        // Wait for most of header_read_timeout before sending a partial request
+        // header.
+        thread::sleep(Duration::from_millis(2500));
+        tcp.write_all(b"GET / HTTP/1.1\r\n").expect("write partial");
+        thread::sleep(Duration::from_secs(10));
+    });
+
+    let (socket, _) = listener.accept().await.unwrap();
+    let start = Instant::now();
+    let conn = http1::Builder::new()
+        .timer(TokioTimer)
+        .header_read_timeout(Duration::from_secs(3))
+        .idle_timeout(Duration::from_secs(1))
+        .serve_connection(TokioIo::new(socket), unreachable_service());
+    assert_header_timeout(&conn.await.unwrap_err());
+    // For the first request, idle_timeout does not apply, so
+    // header_read_timeout is measured from the start of the connection, not
+    // from the first byte (which would be ~5.5s).
+    let elapsed = start.elapsed();
+    assert!(elapsed < Duration::from_millis(4500), "{elapsed:?}");
+}
+
+#[tokio::test]
+async fn idle_timeout_longer_than_header_read_timeout() {
+    let (listener, addr) = setup_tcp_listener();
+
+    thread::spawn(move || {
+        let mut tcp = connect(&addr);
+        send_request_expect_ok(&mut tcp);
+        // First request is done, so the idle timeout is running, so we can
+        // wait longer than the 1s header read timeout.
+        thread::sleep(Duration::from_secs(2));
+        send_request_expect_ok(&mut tcp);
+        // Await idle timeout.
+        thread::sleep(Duration::from_secs(10));
+    });
+
+    let (socket, _) = listener.accept().await.unwrap();
+    let start = Instant::now();
+    let conn = http1::Builder::new()
+        .timer(TokioTimer)
+        .header_read_timeout(Duration::from_secs(1))
+        .idle_timeout(Duration::from_secs(3))
+        .serve_connection(TokioIo::new(socket), ok_service());
+    assert_idle_timeout(&conn.await.unwrap_err());
+    // 4s <= ~2s until second request + 3s idle_timeout < 8s.
+    let elapsed = start.elapsed();
+    assert!(elapsed >= Duration::from_secs(4), "{elapsed:?}");
+    assert!(elapsed < Duration::from_secs(8), "{elapsed:?}");
+}
+
+#[tokio::test]
+async fn header_read_timeout_shorter_than_idle_timeout() {
+    let (listener, addr) = setup_tcp_listener();
+
+    thread::spawn(move || {
+        let mut tcp = connect(&addr);
+        send_request_expect_ok(&mut tcp);
+        // First request is done, so the idle timeout is running, so we can
+        // wait longer than the 1s header read timeout.
+        thread::sleep(Duration::from_secs(2));
+        // Send a partial request, enough to get out of the idle phase.
+        tcp.write_all(b"GET ").expect("write partial");
+        // Await header read timeout.
+        thread::sleep(Duration::from_secs(10));
+    });
+
+    let (socket, _) = listener.accept().await.unwrap();
+    let start = Instant::now();
+    let conn = http1::Builder::new()
+        .timer(TokioTimer)
+        .header_read_timeout(Duration::from_secs(1))
+        .idle_timeout(Duration::from_secs(5))
+        .serve_connection(TokioIo::new(socket), ok_service());
+    assert_header_timeout(&conn.await.unwrap_err());
+    // 2s <= ~2s until partial request + 1s header_read_timeout < 5s.
+    let elapsed = start.elapsed();
+    assert!(elapsed >= Duration::from_secs(2), "{elapsed:?}");
+    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
+}
+
+#[tokio::test]
+async fn idle_timeout_not_ended_by_fewer_than_4_bytes() {
+    let (listener, addr) = setup_tcp_listener();
+
+    thread::spawn(move || {
+        let mut tcp = connect(&addr);
+        send_request_expect_ok(&mut tcp);
+        // Write too few bytes to end the idle timeout.
+        tcp.write_all(b"\r\nG").expect("write stray bytes");
+        // Await idle timeout.
+        thread::sleep(Duration::from_secs(10));
+    });
+
+    let (socket, _) = listener.accept().await.unwrap();
+    let start = Instant::now();
+    let conn = http1::Builder::new()
+        .timer(TokioTimer)
+        .header_read_timeout(Duration::from_secs(5))
+        .idle_timeout(Duration::from_secs(1))
+        .serve_connection(TokioIo::new(socket), ok_service());
+    assert_idle_timeout(&conn.await.unwrap_err());
+    let elapsed = start.elapsed();
+    assert!(elapsed < Duration::from_secs(4), "{elapsed:?}");
+}
+
+#[tokio::test]
+async fn idle_timeout_default_is_independent_of_header_read_timeout() {
+    let (listener, addr) = setup_tcp_listener();
+
+    thread::spawn(move || {
+        let mut tcp = connect(&addr);
+        send_request_expect_ok(&mut tcp);
+        // Wait beyond header_read_timeout.
+        thread::sleep(Duration::from_secs(2));
+        send_request_expect_ok(&mut tcp);
+        tcp.shutdown(Shutdown::Write).expect("shutdown");
+    });
+
+    let (socket, _) = listener.accept().await.unwrap();
+    let conn = http1::Builder::new()
+        .timer(TokioTimer)
+        .header_read_timeout(Duration::from_secs(1))
+        .serve_connection(TokioIo::new(socket), ok_service());
+    conn.await.expect("connection should close gracefully");
 }
 
 #[tokio::test]
@@ -4083,6 +4216,36 @@ fn unreachable_service() -> impl Service<
     Future = BoxFuture,
 > {
     service_fn(|_req| Box::pin(async { Err("request shouldn't be received".into()) }) as BoxFuture)
+}
+
+fn assert_header_timeout(err: &hyper::Error) {
+    assert!(err.is_timeout(), "{err:?}");
+    assert_eq!(err.to_string(), "read header from client timeout");
+}
+
+fn assert_idle_timeout(err: &hyper::Error) {
+    assert!(err.is_timeout(), "{err:?}");
+    assert_eq!(err.to_string(), "idle connection timeout");
+}
+
+/// Sends a complete request on `tcp` and asserts the response status code
+/// is 200.
+fn send_request_expect_ok(tcp: &mut TcpStream) {
+    tcp.write_all(b"GET / HTTP/1.1\r\n\r\n")
+        .expect("write request");
+    let mut buf = [0; 256];
+    let n = tcp.read(&mut buf).expect("read response");
+    assert!(s(&buf[..n]).starts_with("HTTP/1.1 200 OK\r\n"));
+}
+
+/// A service that responds 200 OK to every request.
+fn ok_service() -> impl Service<
+    Request<IncomingBody>,
+    Response = Response<Empty<Bytes>>,
+    Error = hyper::Error,
+    Future = future::Ready<Result<Response<Empty<Bytes>>, hyper::Error>>,
+> {
+    service_fn(|_| future::ready(Ok(Response::new(Empty::new()))))
 }
 
 fn connect(addr: &SocketAddr) -> TcpStream {
