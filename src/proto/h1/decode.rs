@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::error::Error as StdError;
 use std::fmt;
 use std::io;
@@ -28,12 +29,12 @@ const TRAILER_LIMIT: usize = 1024 * 16;
 ///
 /// If a message body does not include a Transfer-Encoding, it *should*
 /// include a Content-Length header.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub(crate) struct Decoder {
     kind: Kind,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 enum Kind {
     /// A Reader used when a Content-Length header is passed with a positive integer.
     Length(u64),
@@ -46,6 +47,7 @@ enum Kind {
         trailers_cnt: usize,
         h1_max_headers: Option<usize>,
         h1_max_header_size: Option<usize>,
+        h1_parser_config: httparse::ParserConfig,
     },
     /// A Reader used for responses that don't indicate a length or chunked.
     ///
@@ -92,9 +94,22 @@ impl Decoder {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn chunked(
         h1_max_headers: Option<usize>,
         h1_max_header_size: Option<usize>,
+    ) -> Decoder {
+        Decoder::chunked_with_parser_config(
+            h1_max_headers,
+            h1_max_header_size,
+            httparse::ParserConfig::default(),
+        )
+    }
+
+    fn chunked_with_parser_config(
+        h1_max_headers: Option<usize>,
+        h1_max_header_size: Option<usize>,
+        h1_parser_config: httparse::ParserConfig,
     ) -> Decoder {
         Decoder {
             kind: Kind::Chunked {
@@ -105,6 +120,7 @@ impl Decoder {
                 trailers_cnt: 0,
                 h1_max_headers,
                 h1_max_header_size,
+                h1_parser_config,
             },
         }
     }
@@ -119,9 +135,14 @@ impl Decoder {
         len: DecodedLength,
         h1_max_headers: Option<usize>,
         h1_max_header_size: Option<usize>,
+        h1_parser_config: httparse::ParserConfig,
     ) -> Self {
         match len {
-            DecodedLength::CHUNKED => Decoder::chunked(h1_max_headers, h1_max_header_size),
+            DecodedLength::CHUNKED => Decoder::chunked_with_parser_config(
+                h1_max_headers,
+                h1_max_header_size,
+                h1_parser_config,
+            ),
             DecodedLength::CLOSE_DELIMITED => Decoder::eof(),
             length => Decoder::length(length.danger_len()),
         }
@@ -141,6 +162,7 @@ impl Decoder {
                     trailers_cnt: _,
                     h1_max_headers: _,
                     h1_max_header_size: _,
+                    h1_parser_config: _,
                 }
                 | Eof(true)
         )
@@ -181,6 +203,7 @@ impl Decoder {
                 trailers_cnt,
                 h1_max_headers,
                 h1_max_header_size,
+                h1_parser_config,
             } => {
                 let h1_max_headers = h1_max_headers.unwrap_or(DEFAULT_MAX_HEADERS);
                 let h1_max_header_size = h1_max_header_size.unwrap_or(TRAILER_LIMIT);
@@ -209,6 +232,7 @@ impl Decoder {
                             match decode_trailers(
                                 &mut trailers_buf.take().expect("Trailer is None"),
                                 *trailers_cnt,
+                                h1_parser_config,
                             ) {
                                 Ok(headers) => {
                                     return Poll::Ready(Ok(Frame::trailers(headers)));
@@ -651,10 +675,14 @@ impl ChunkedState {
 }
 
 // TODO: disallow Transfer-Encoding, Content-Length, Trailer, etc in trailers ??
-fn decode_trailers(buf: &mut BytesMut, count: usize) -> Result<HeaderMap, io::Error> {
+fn decode_trailers(
+    buf: &mut BytesMut,
+    count: usize,
+    h1_parser_config: &httparse::ParserConfig,
+) -> Result<HeaderMap, io::Error> {
     let mut trailers = HeaderMap::new();
     let mut headers = vec![httparse::EMPTY_HEADER; count];
-    let res = httparse::parse_headers(buf, &mut headers);
+    let res = h1_parser_config.parse_headers(buf, &mut headers);
     match res {
         Ok(httparse::Status::Complete((_, headers))) => {
             for header in headers {
@@ -669,7 +697,13 @@ fn decode_trailers(buf: &mut BytesMut, count: usize) -> Result<HeaderMap, io::Er
                     }
                 };
 
-                let value = match HeaderValue::from_bytes(header.value) {
+                let value =
+                    if h1_parser_config.obsolete_multiline_headers_in_responses_are_allowed() {
+                        unfold_obs_fold(header.value)
+                    } else {
+                        Cow::Borrowed(header.value)
+                    };
+                let value = match HeaderValue::from_bytes(&value) {
                     Ok(value) => value,
                     Err(_) => {
                         return Err(io::Error::new(
@@ -690,6 +724,42 @@ fn decode_trailers(buf: &mut BytesMut, count: usize) -> Result<HeaderMap, io::Er
         )),
         Err(e) => Err(io::Error::new(io::ErrorKind::InvalidInput, e)),
     }
+}
+
+fn unfold_obs_fold(value: &[u8]) -> Cow<'_, [u8]> {
+    let first_nl = match value.iter().position(|byte| *byte == b'\n') {
+        Some(index) => index,
+        None => return Cow::Borrowed(value),
+    };
+
+    fn trim_start(mut value: &[u8]) -> &[u8] {
+        while let [first, rest @ ..] = value {
+            if first.is_ascii_whitespace() {
+                value = rest;
+            } else {
+                break;
+            }
+        }
+        value
+    }
+
+    fn trim_end(mut value: &[u8]) -> &[u8] {
+        while let [rest @ .., last] = value {
+            if last.is_ascii_whitespace() {
+                value = rest;
+            } else {
+                break;
+            }
+        }
+        value
+    }
+
+    let mut unfolded = trim_end(&value[..first_nl]).to_vec();
+    for line in value[first_nl + 1..].split(|byte| *byte == b'\n') {
+        unfolded.push(b' ');
+        unfolded.extend_from_slice(trim_start(trim_end(line)));
+    }
+    Cow::Owned(unfolded)
 }
 
 #[derive(Debug)]
@@ -1256,7 +1326,8 @@ mod tests {
         buf.extend_from_slice(
             b"Expires: Wed, 21 Oct 2015 07:28:00 GMT\r\nX-Stream-Error: failed to decode\r\n\r\n",
         );
-        let headers = decode_trailers(&mut buf, 2).expect("decode_trailers");
+        let headers = decode_trailers(&mut buf, 2, &httparse::ParserConfig::default())
+            .expect("decode_trailers");
         assert_eq!(headers.len(), 2);
         assert_eq!(
             headers.get("Expires").unwrap(),
@@ -1270,7 +1341,8 @@ mod tests {
         let mut buf = BytesMut::new();
         buf.extend_from_slice(b"X-Trace: first\r\nX-Trace: second\r\n\r\n");
 
-        let headers = decode_trailers(&mut buf, 2).expect("decode_trailers");
+        let headers = decode_trailers(&mut buf, 2, &httparse::ParserConfig::default())
+            .expect("decode_trailers");
         let values = headers
             .get_all("X-Trace")
             .iter()
@@ -1278,6 +1350,19 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(values, ["first", "second"]);
+    }
+
+    #[test]
+    fn test_decode_trailers_unfolds_obsolete_multiline_values() {
+        let mut buf = BytesMut::from(&b"X-T: a\r\n b\r\n\r\n"[..]);
+        assert!(decode_trailers(&mut buf, 2, &httparse::ParserConfig::default()).is_err());
+
+        let mut parser_config = httparse::ParserConfig::default();
+        parser_config.allow_obsolete_multiline_headers_in_responses(true);
+
+        let headers = decode_trailers(&mut buf, 2, &parser_config).expect("decode_trailers");
+
+        assert_eq!(headers["x-t"], "a b");
     }
 
     #[tokio::test]
