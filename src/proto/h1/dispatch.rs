@@ -1,6 +1,7 @@
 use std::{
     error::Error as StdError,
     future::Future,
+    io,
     marker::Unpin,
     pin::Pin,
     task::{Context, Poll},
@@ -26,6 +27,7 @@ pub(crate) struct Dispatcher<D, Bs: Body, I, T> {
     body_rx: Pin<Box<Option<Bs>>>,
     is_closing: bool,
     pending_result: Option<crate::Result<Dispatched>>,
+    write_error: Option<crate::Error>,
 }
 
 pub(crate) trait Dispatch {
@@ -89,6 +91,7 @@ where
             body_rx: Box::pin(None),
             is_closing: false,
             pending_result: None,
+            write_error: None,
         }
     }
 
@@ -169,6 +172,10 @@ where
         ready!(self.poll_loop(cx))?;
 
         if self.is_done() {
+            if let Some(err) = self.write_error.take() {
+                return Poll::Ready(Err(err));
+            }
+
             if let Some(pending) = self.conn.pending_upgrade() {
                 self.conn.take_error()?;
                 return Poll::Ready(Ok(Dispatched::Upgrade(pending)));
@@ -263,6 +270,7 @@ where
                             continue;
                         }
                     }
+                    let close_delimited = self.conn.is_body_close_delimited();
                     match self.conn.poll_read_body(cx) {
                         Poll::Ready(Some(Ok(frame))) => {
                             if frame.is_data() {
@@ -298,6 +306,9 @@ where
                             }
                         }
                         Poll::Ready(None) => {
+                            if close_delimited && self.write_error.is_some() {
+                                body.send_error(crate::Error::new_body("connection error"));
+                            }
                             // just drop, the body will close automatically
                         }
                         Poll::Pending => {
@@ -352,7 +363,9 @@ where
             }
             Some(Err(err)) => {
                 debug!("read_head error: {}", err);
-                self.dispatch.recv_msg(Err(err))?;
+                if self.write_error.is_none() {
+                    self.dispatch.recv_msg(Err(err))?;
+                }
                 // if here, the dispatcher gave the user the error
                 // somewhere else. we still need to shutdown, but
                 // not as a second error.
@@ -467,10 +480,32 @@ where
     }
 
     fn poll_flush(&mut self, cx: &mut Context<'_>) -> Poll<crate::Result<()>> {
-        self.conn.poll_flush(cx).map_err(|err| {
-            debug!("error writing: {}", err);
-            crate::Error::new_body_write(err)
-        })
+        if self.write_error.is_some() {
+            return Poll::Pending;
+        }
+
+        let err = match ready!(self.conn.poll_flush(cx)) {
+            Ok(()) => return Poll::Ready(Ok(())),
+            Err(err) => err,
+        };
+        debug!("error writing: {}", err);
+
+        let peer_closed = matches!(
+            err.kind(),
+            io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset
+        );
+        let can_read = self.conn.can_read_head() || self.conn.can_read_body();
+        let err = crate::Error::new_body_write(err);
+
+        if !T::should_read_first() && peer_closed && can_read {
+            trace!("peer closed before request was sent, reading response");
+            self.body_rx.set(None);
+            self.conn.close_write();
+            self.write_error = Some(err);
+            Poll::Pending
+        } else {
+            Poll::Ready(Err(err))
+        }
     }
 
     fn close(&mut self) {
@@ -1038,6 +1073,75 @@ mod tests {
             .expect("callback dropped")
             .expect_err("short body should error");
         assert!(err.error().is_body_write_aborted(), "{:?}", err.error());
+    }
+
+    #[cfg(not(miri))]
+    #[tokio::test]
+    async fn client_reads_response_after_write_error() {
+        use http_body_util::BodyExt;
+
+        let _ = pretty_env_logger::try_init();
+
+        let (io, _handle) = tokio_test::io::Builder::new()
+            .write(b"POST / HTTP/1.1\r\ncontent-length: 4\r\n\r\n")
+            .write_error(io::ErrorKind::BrokenPipe.into())
+            .read(b"HTTP/1.1 413 Payload Too Large\r\ncontent-length: 7\r\n\r\ntoo")
+            .read(b" big")
+            .build_with_handle();
+
+        let res = send_reee(io).await.expect("response");
+        assert_eq!(res.status(), 413);
+        let body = res.into_body().collect().await.expect("body").to_bytes();
+        assert_eq!(body, "too big");
+    }
+
+    #[cfg(not(miri))]
+    #[tokio::test]
+    async fn client_errors_close_delimited_body_after_write_error() {
+        use http_body_util::BodyExt;
+
+        let _ = pretty_env_logger::try_init();
+
+        let io = tokio_test::io::Builder::new()
+            .write(b"POST / HTTP/1.1\r\ncontent-length: 4\r\n\r\n")
+            .write_error(io::ErrorKind::ConnectionReset.into())
+            .read(b"HTTP/1.1 413 Payload Too Large\r\n\r\ntoo")
+            .build();
+
+        let res = send_reee(io).await.expect("response");
+        assert_eq!(res.status(), 413);
+        res.into_body().collect().await.expect_err("truncated body");
+    }
+
+    #[cfg(not(miri))]
+    #[tokio::test]
+    async fn client_reports_write_error_without_response() {
+        let _ = pretty_env_logger::try_init();
+
+        let io = tokio_test::io::Builder::new()
+            .write(b"POST / HTTP/1.1\r\ncontent-length: 4\r\n\r\n")
+            .write_error(io::ErrorKind::BrokenPipe.into())
+            .build();
+
+        let err = send_reee(io).await.expect_err("no response").into_error();
+        let err = err.find_source::<io::Error>().expect("io error");
+        assert_eq!(err.kind(), io::ErrorKind::BrokenPipe);
+    }
+
+    #[cfg(not(miri))]
+    async fn send_reee(
+        io: tokio_test::io::Mock,
+    ) -> Result<crate::Response<IncomingBody>, TrySendError<crate::Request<IncomingBody>>> {
+        let (mut tx, rx) = crate::client::dispatch::channel();
+        let conn = Conn::<_, bytes::Bytes, ClientTransaction>::new(Compat::new(io));
+        tokio::spawn(Dispatcher::new(Client::new(rx), conn));
+
+        let (mut body_tx, body) = IncomingBody::new_channel(DecodedLength::new(4), false);
+        body_tx.try_send_data("reee".into()).unwrap();
+        drop(body_tx);
+
+        let req = crate::Request::builder().method("POST").body(body).unwrap();
+        tx.try_send(req).unwrap().await.expect("dispatcher dropped")
     }
 
     #[cfg(not(miri))]

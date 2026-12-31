@@ -196,6 +196,10 @@ where
         )
     }
 
+    pub(crate) fn is_body_close_delimited(&self) -> bool {
+        matches!(&self.state.reading, Reading::Body(decoder) if decoder.is_close_delimited())
+    }
+
     #[cfg(feature = "server")]
     pub(crate) fn has_initial_read_write_state(&self) -> bool {
         matches!(self.state.reading, Reading::Init)
