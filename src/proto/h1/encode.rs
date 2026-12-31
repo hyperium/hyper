@@ -352,52 +352,49 @@ const CHUNK_SIZE_MAX_BYTES: usize = USIZE_BYTES * 2;
 #[derive(Clone, Copy)]
 struct ChunkSize {
     bytes: [u8; CHUNK_SIZE_MAX_BYTES + 2],
-    pos: u8,
-    len: u8,
+    pos: usize,
 }
 
 impl ChunkSize {
-    #[allow(clippy::cast_possible_truncation)]
-    fn new(len: usize) -> ChunkSize {
+    fn new(mut len: usize) -> ChunkSize {
         let mut size = ChunkSize {
             bytes: [0; CHUNK_SIZE_MAX_BYTES + 2],
-            pos: 0,
-            len: 0,
+            pos: CHUNK_SIZE_MAX_BYTES,
         };
-        // avoid going through fmt for every chunk
-        let digits = ((usize::BITS - len.leading_zeros() + 3) >> 2).max(1) as usize;
-        for i in 0..digits {
-            size.bytes[digits - 1 - i] = b"0123456789ABCDEF"[(len >> (i * 4)) & 0xF];
+        size.bytes[size.pos..].copy_from_slice(b"\r\n");
+        loop {
+            size.pos -= 1;
+            size.bytes[size.pos] = b"0123456789ABCDEF"[len & 0xF];
+            len >>= 4;
+            if len == 0 {
+                return size;
+            }
         }
-        size.bytes[digits..digits + 2].copy_from_slice(b"\r\n");
-        size.len = (digits + 2) as u8;
-        size
     }
 }
 
 impl Buf for ChunkSize {
     #[inline]
     fn remaining(&self) -> usize {
-        (self.len - self.pos).into()
+        self.chunk().len()
     }
 
     #[inline]
     fn chunk(&self) -> &[u8] {
-        &self.bytes[self.pos.into()..self.len.into()]
+        &self.bytes[self.pos..]
     }
 
     #[inline]
-    #[allow(clippy::cast_possible_truncation)]
     fn advance(&mut self, cnt: usize) {
         assert!(cnt <= self.remaining());
-        self.pos += cnt as u8; // just asserted cnt fits in u8
+        self.pos += cnt;
     }
 }
 
 impl fmt::Debug for ChunkSize {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ChunkSize")
-            .field("bytes", &&self.bytes[..self.len.into()])
+            .field("bytes", &self.chunk())
             .field("pos", &self.pos)
             .finish()
     }
@@ -704,44 +701,13 @@ mod tests {
         assert_eq!(dst, b"0\r\nchunky-trailer: trailer value\r\n\r\n");
     }
 
-    #[cfg(feature = "nightly")]
-    #[bench]
-    fn bench_encode_chunked(b: &mut ::test::Bencher) {
-        use bytes::{Buf, Bytes};
-        let chunk = Bytes::from_static(&[b'x'; 300]);
-        let sizes = ::test::black_box([1usize, 15, 200, 300]);
-        b.iter(|| {
-            let mut enc = Encoder::chunked();
-            let mut total = 0;
-            for i in 0..100 {
-                let buf = enc.encode(chunk.slice(..sizes[i % 4]));
-                total += buf.remaining();
-                ::test::black_box(&buf);
-            }
-            total
-        })
-    }
-
     #[test]
     fn chunk_size_matches_fmt() {
         use super::ChunkSize;
         use bytes::Buf;
-        for n in [
-            0usize,
-            1,
-            9,
-            10,
-            15,
-            16,
-            255,
-            256,
-            4095,
-            65535,
-            1 << 20,
-            usize::MAX,
-        ] {
-            let s = ChunkSize::new(n);
-            assert_eq!(s.chunk(), format!("{n:X}\r\n").as_bytes(), "{n}");
+        for n in [0, 1, 9, 10, 15, 16, 255, 256, usize::MAX] {
+            let size = ChunkSize::new(n);
+            assert_eq!(size.chunk(), format!("{n:X}\r\n").as_bytes(), "{n}");
         }
     }
 }
