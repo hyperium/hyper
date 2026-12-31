@@ -352,61 +352,51 @@ const CHUNK_SIZE_MAX_BYTES: usize = USIZE_BYTES * 2;
 #[derive(Clone, Copy)]
 struct ChunkSize {
     bytes: [u8; CHUNK_SIZE_MAX_BYTES + 2],
-    pos: u8,
-    len: u8,
+    pos: usize,
 }
 
 impl ChunkSize {
-    fn new(len: usize) -> ChunkSize {
-        use std::fmt::Write;
+    fn new(mut len: usize) -> ChunkSize {
         let mut size = ChunkSize {
             bytes: [0; CHUNK_SIZE_MAX_BYTES + 2],
-            pos: 0,
-            len: 0,
+            pos: CHUNK_SIZE_MAX_BYTES,
         };
-        write!(&mut size, "{len:X}\r\n").expect("CHUNK_SIZE_MAX_BYTES should fit any usize");
-        size
+        size.bytes[size.pos..].copy_from_slice(b"\r\n");
+        loop {
+            size.pos -= 1;
+            size.bytes[size.pos] = b"0123456789ABCDEF"[len & 0xF];
+            len >>= 4;
+            if len == 0 {
+                return size;
+            }
+        }
     }
 }
 
 impl Buf for ChunkSize {
     #[inline]
     fn remaining(&self) -> usize {
-        (self.len - self.pos).into()
+        self.chunk().len()
     }
 
     #[inline]
     fn chunk(&self) -> &[u8] {
-        &self.bytes[self.pos.into()..self.len.into()]
+        &self.bytes[self.pos..]
     }
 
     #[inline]
-    #[allow(clippy::cast_possible_truncation)]
     fn advance(&mut self, cnt: usize) {
         assert!(cnt <= self.remaining());
-        self.pos += cnt as u8; // just asserted cnt fits in u8
+        self.pos += cnt;
     }
 }
 
 impl fmt::Debug for ChunkSize {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ChunkSize")
-            .field("bytes", &&self.bytes[..self.len.into()])
+            .field("bytes", &self.chunk())
             .field("pos", &self.pos)
             .finish()
-    }
-}
-
-impl fmt::Write for ChunkSize {
-    #[allow(clippy::cast_possible_truncation)]
-    fn write_str(&mut self, num: &str) -> fmt::Result {
-        use std::io::Write;
-        (&mut self.bytes[self.len.into()..])
-            .write_all(num.as_bytes())
-            .expect("&mut [u8].write() cannot error");
-        debug_assert!(u8::try_from(num.len()).is_ok());
-        self.len += num.len() as u8; // safe because bytes is never bigger than 255
-        Ok(())
     }
 }
 
@@ -709,5 +699,15 @@ mod tests {
         let mut dst = Vec::new();
         dst.put(buf);
         assert_eq!(dst, b"0\r\nchunky-trailer: trailer value\r\n\r\n");
+    }
+
+    #[test]
+    fn chunk_size_matches_fmt() {
+        use super::ChunkSize;
+        use bytes::Buf;
+        for n in [0, 1, 9, 10, 15, 16, 255, 256, usize::MAX] {
+            let size = ChunkSize::new(n);
+            assert_eq!(size.chunk(), format!("{n:X}\r\n").as_bytes(), "{n}");
+        }
     }
 }
