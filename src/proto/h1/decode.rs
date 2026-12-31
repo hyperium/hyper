@@ -129,6 +129,10 @@ impl Decoder {
 
     // methods
 
+    pub(crate) fn is_close_delimited(&self) -> bool {
+        matches!(self.kind, Eof(_))
+    }
+
     pub(crate) fn is_eof(&self) -> bool {
         matches!(
             self.kind,
