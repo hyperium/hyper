@@ -322,6 +322,12 @@ where
             self.write_buf.headers.advance(n);
             if self.write_buf.headers.remaining() == 0 {
                 self.write_buf.headers.reset();
+                // A large body frame may have grown the buffer far past
+                // max_buf_size; don't keep that memory on an idle connection.
+                self.write_buf
+                    .headers
+                    .bytes
+                    .shrink_to(self.write_buf.max_buf_size);
                 break;
             } else if n == 0 {
                 trace!(
@@ -899,6 +905,26 @@ mod tests {
         assert_eq!(buffered.write_buf.queue.bufs_cnt(), 0);
 
         buffered.flush().await.expect("flush");
+    }
+
+    #[cfg(not(miri))]
+    #[tokio::test]
+    async fn write_buf_flatten_shrinks_after_large_flush() {
+        let _ = pretty_env_logger::try_init();
+
+        let big = vec![b'X'; DEFAULT_MAX_BUFFER_SIZE * 4];
+        let mock = Mock::new().write(&big).build();
+
+        let mut buffered = Buffered::<_, Cursor<Vec<u8>>>::new(Compat::new(mock));
+        buffered.write_buf.set_strategy(WriteStrategy::Flatten);
+
+        buffered.buffer(Cursor::new(big.clone()));
+        assert!(buffered.write_buf.headers.bytes.capacity() >= big.len());
+
+        buffered.flush().await.expect("flush");
+
+        assert_eq!(buffered.write_buf.remaining(), 0);
+        assert!(buffered.write_buf.headers.bytes.capacity() <= DEFAULT_MAX_BUFFER_SIZE);
     }
 
     #[test]
