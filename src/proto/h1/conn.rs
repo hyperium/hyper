@@ -886,6 +886,14 @@ where
 
     /// If the read side can be cheaply drained, do so. Otherwise, close.
     pub(super) fn poll_drain_or_close_read(&mut self, cx: &mut Context<'_>) {
+        if self.poll_drain_read(cx) {
+            trace!("body drained");
+        } else {
+            self.close_read();
+        }
+    }
+
+    pub(super) fn poll_drain_read(&mut self, cx: &mut Context<'_>) -> bool {
         if let Reading::Continue(decoder) = &mut self.state.reading {
             // skip sending the 100-continue
             // just move forward to a read, in case a tiny body was included
@@ -895,12 +903,7 @@ where
         let _ = self.poll_read_body(cx);
 
         // If still in Reading::Body, just give up
-        match self.state.reading {
-            Reading::Init | Reading::KeepAlive => {
-                trace!("body drained")
-            }
-            _ => self.close_read(),
-        }
+        matches!(self.state.reading, Reading::Init | Reading::KeepAlive)
     }
 
     pub(crate) fn close_read(&mut self) {

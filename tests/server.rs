@@ -1121,6 +1121,74 @@ async fn expect_continue_waits_for_body_poll() {
     child.join().expect("client thread");
 }
 
+async fn ignore_body(_req: Request<IncomingBody>) -> hyper::Result<Response<Empty<Bytes>>> {
+    Ok(Response::new(Empty::new()))
+}
+
+#[tokio::test]
+async fn unread_request_body_sends_connection_close() {
+    for headers in ["", "Expect: 100-continue\r\n"] {
+        let (mut client_io, server_io, _) = setup_duplex_test_server();
+
+        let client_task = tokio::spawn(async move {
+            let req = format!(
+                "POST / HTTP/1.1\r\nHost: localhost\r\n{}Content-Length: 1000\r\n\r\n",
+                headers
+            );
+            client_io.write_all(req.as_bytes()).await.unwrap();
+
+            let mut buf = vec![];
+            client_io.read_to_end(&mut buf).await.unwrap();
+            let sbuf = s(&buf);
+            assert!(sbuf.starts_with("HTTP/1.1 200 OK\r\n"), "{:?}", sbuf);
+            assert!(sbuf.contains("connection: close\r\n"), "{:?}", sbuf);
+        });
+
+        http1::Builder::new()
+            .serve_connection(TokioIo::new(server_io), service_fn(ignore_body))
+            .await
+            .unwrap();
+        client_task.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn drained_request_body_keeps_alive() {
+    let (mut client_io, server_io, _) = setup_duplex_test_server();
+
+    let client_task = tokio::spawn(async move {
+        client_io
+            .write_all(
+                b"\
+                POST / HTTP/1.1\r\n\
+                Host: localhost\r\n\
+                Content-Length: 5\r\n\
+                \r\n\
+                hello\
+                GET / HTTP/1.1\r\n\
+                Host: localhost\r\n\
+                Connection: close\r\n\
+                \r\n\
+            ",
+            )
+            .await
+            .unwrap();
+
+        let mut buf = vec![];
+        client_io.read_to_end(&mut buf).await.unwrap();
+        let sbuf = s(&buf);
+        let second = sbuf.rfind("HTTP/1.1 200 OK\r\n").unwrap();
+        assert_ne!(second, 0, "{:?}", sbuf);
+        assert!(!sbuf[..second].contains("connection: close"), "{:?}", sbuf);
+    });
+
+    http1::Builder::new()
+        .serve_connection(TokioIo::new(server_io), service_fn(ignore_body))
+        .await
+        .unwrap();
+    client_task.await.unwrap();
+}
+
 #[test]
 fn pipeline_disabled() {
     let server = serve();
