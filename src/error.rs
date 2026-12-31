@@ -715,7 +715,7 @@ mod tests {
         assert_eq!(mem::size_of::<Error>(), mem::size_of::<usize>());
     }
 
-    #[cfg(feature = "http2")]
+    #[cfg(all(feature = "http2", feature = "client"))]
     #[test]
     fn h2_reason_unknown() {
         let closed = Error::new_closed();

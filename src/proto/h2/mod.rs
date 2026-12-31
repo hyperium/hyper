@@ -55,19 +55,24 @@ fn strip_connection_headers(headers: &mut HeaderMap, kind: MessageKind) {
         }
     }
 
-    #[cfg(not(feature = "client"))]
-    let _ = kind;
-    #[cfg(feature = "client")]
-    if matches!(kind, MessageKind::Request) {
-        if headers
-            .get(http::header::TE)
-            .map_or(false, |te_header| te_header != "trailers")
-        {
-            warn!("TE headers not set to \"trailers\" are illegal in HTTP/2 requests");
-            headers.remove(http::header::TE);
+    match kind {
+        #[cfg(feature = "client")]
+        MessageKind::Request => {
+            if headers
+                .get_all(http::header::TE)
+                .iter()
+                .any(|te_header| te_header != "trailers")
+            {
+                warn!("TE headers not set to \"trailers\" are illegal in HTTP/2 requests");
+                headers.remove(http::header::TE);
+            }
         }
-    } else if headers.remove(http::header::TE).is_some() {
-        warn!("TE headers illegal in HTTP/2 responses");
+        #[cfg(feature = "server")]
+        MessageKind::Response => {
+            if headers.remove(http::header::TE).is_some() {
+                warn!("TE headers illegal in HTTP/2 responses");
+            }
+        }
     }
 
     if let http::header::Entry::Occupied(entry) = headers.entry(CONNECTION) {
@@ -84,9 +89,16 @@ fn strip_connection_headers(headers: &mut HeaderMap, kind: MessageKind) {
         let (_, values) = entry.remove_entry_mult();
         let values: Vec<_> = values.collect();
         for header in values {
-            if let Ok(header_contents) = header.to_str() {
-                for name in header_contents.split(',') {
-                    let name = name.trim();
+            for name in header.as_bytes().split(|&b| b == b',') {
+                let start = name
+                    .iter()
+                    .position(|b| !b.is_ascii_whitespace())
+                    .unwrap_or(name.len());
+                let end = name
+                    .iter()
+                    .rposition(|b| !b.is_ascii_whitespace())
+                    .map_or(start, |i| i + 1);
+                if let Ok(name) = HeaderName::from_bytes(&name[start..end]) {
                     headers.remove(name);
                 }
             }
@@ -336,7 +348,7 @@ impl<B: Buf> Buf for SendBuf<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
+    #[cfg(feature = "client")]
     #[test]
     fn strip_connection_headers_multiple_values() {
         let mut headers = HeaderMap::new();
@@ -351,5 +363,49 @@ mod tests {
 
         assert_eq!(headers.len(), 1);
         assert!(headers.contains_key("x-d"));
+    }
+    #[cfg(feature = "server")]
+    #[test]
+    fn strip_connection_headers_response_te() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            http::header::TE,
+            http::header::HeaderValue::from_static("trailers"),
+        );
+        strip_connection_headers(&mut headers, MessageKind::Response);
+        assert!(!headers.contains_key(http::header::TE));
+    }
+
+    #[cfg(feature = "client")]
+    #[test]
+    fn strip_connection_headers_request_multiple_te() {
+        let mut headers = HeaderMap::new();
+        headers.append(
+            http::header::TE,
+            http::header::HeaderValue::from_static("trailers"),
+        );
+        headers.append(
+            http::header::TE,
+            http::header::HeaderValue::from_static("gzip"),
+        );
+        strip_connection_headers(&mut headers, MessageKind::Request);
+        assert!(!headers.contains_key(http::header::TE));
+    }
+
+    #[cfg(feature = "server")]
+    #[test]
+    fn strip_connection_headers_with_non_utf8_connection_value() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            CONNECTION,
+            http::header::HeaderValue::from_bytes(b"x-hop-by-hop, \x80").unwrap(),
+        );
+        headers.insert(
+            "x-hop-by-hop",
+            http::header::HeaderValue::from_static("secret"),
+        );
+        strip_connection_headers(&mut headers, MessageKind::Response);
+        assert!(!headers.contains_key(CONNECTION));
+        assert!(!headers.contains_key("x-hop-by-hop"));
     }
 }
