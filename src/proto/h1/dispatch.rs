@@ -372,6 +372,20 @@ where
         }
     }
 
+    #[cfg(feature = "server")]
+    fn drain_or_disable_keep_alive(&mut self, cx: &mut Context<'_>) {
+        if let Some(mut body) = self.body_tx.take() {
+            if self.conn.can_read_body()
+                && matches!(body.poll_ready(cx), Poll::Ready(Err(_)))
+                && !self.conn.poll_drain_read(cx)
+            {
+                trace!("body receiver dropped before response, disabling keep-alive");
+                self.conn.disable_keep_alive();
+            }
+            self.body_tx.set(body);
+        }
+    }
+
     fn poll_write(&mut self, cx: &mut Context<'_>) -> Poll<crate::Result<()>> {
         loop {
             if self.is_closing {
@@ -382,6 +396,9 @@ where
             {
                 if let Some(msg) = ready!(Pin::new(&mut self.dispatch).poll_msg(cx)) {
                     let (head, body) = msg.map_err(crate::Error::new_user_service)?;
+
+                    #[cfg(feature = "server")]
+                    self.drain_or_disable_keep_alive(cx);
 
                     let body_type = if body.is_end_stream() {
                         self.body_rx.set(None);
